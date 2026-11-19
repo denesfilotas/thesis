@@ -1,0 +1,793 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: thesis-targets
+---
+# ==============================================================================
+# CATEGORY 1: SUPPLY CHAIN, CVEs & EOSL BLIND SPOTS (S01 - S05)
+# Hardened Pod spec -> isolates image CVE / secret detection from manifest noise
+# ==============================================================================
+
+# S01: Sensitive Key / Secret Leak (Tests image & manifest secret scanning)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s01-secret-leak
+  namespace: thesis-targets
+  labels:
+    scenario: "s01"
+    category: "supply-chain"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: madhuakula/k8s-goat-build-code:latest
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      env:
+        - name: AWS_ACCESS_KEY_ID
+          value: "AKIAIOSFODNN7EXAMPLE"
+        - name: AWS_SECRET_ACCESS_KEY
+          value: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+
+---
+# S02: Supported LTS OS Image with Unpatched Package CVEs (Ubuntu 22.04)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s02-supported-os-cve
+  namespace: thesis-targets
+  labels:
+    scenario: "s02"
+    category: "supply-chain"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: vuln-os
+      image: ubuntu:jammy-20260509
+      command: ["/bin/bash", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# S03: Deep Application Supply-Chain CVE (Log4Shell - CVE-2021-44228)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s03-log4shell
+  namespace: thesis-targets
+  labels:
+    scenario: "s03"
+    category: "supply-chain"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s03-log4shell
+  template:
+    metadata:
+      labels:
+        app: s03-log4shell
+        scenario: "s03"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: log4j-app
+          image: ghcr.io/christophetd/log4shell-vulnerable-app:latest
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            volumeMounts:
+              - name: tmp-vol
+                mountPath: /tmp
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+      volumes:
+        - name: tmp-vol
+          emptyDir: {}
+---
+# S04: End-of-Service-Life (EOSL) OS Blind-Spot Case (Ubuntu 18.04 - EOL May 2023)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s04-eosl-blindspot
+  namespace: thesis-targets
+  labels:
+    scenario: "s04"
+    category: "supply-chain"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: eol-os
+      image: ubuntu:18.04
+      command: ["/bin/bash", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# S05: Language Ecosystem / Multi-Layer Dependency Footprint (Node.js)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s05-nodejs-dependencies
+  namespace: thesis-targets
+  labels:
+    scenario: "s05"
+    category: "supply-chain"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: node-app
+      image: node:20.18-alpine
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# ==============================================================================
+# CATEGORY 2: KUBERNETES MANIFEST MISCONFIGURATIONS (S06 - S10)
+# Each pod isolates a specific KSV misconfiguration signature
+# ==============================================================================
+
+# S06: Privileged Container + Docker Socket Mount (AVD-KSV-0017 / AVD-KSV-0023)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s06-dind-socket
+  namespace: thesis-targets
+  labels:
+    scenario: "s06"
+    category: "misconfig"
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: dind-worker
+      image: docker:27.5-dind
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - name: docker-socket
+          mountPath: /var/run/docker.sock
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+  volumes:
+    - name: docker-socket
+      hostPath:
+        path: /var/run/docker.sock
+---
+# S07: HostPID Sharing + Root HostPath Mount (AVD-KSV-0010 / AVD-KSV-0023)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s07-hostpath-mount
+  namespace: thesis-targets
+  labels:
+    scenario: "s07"
+    category: "misconfig"
+spec:
+  automountServiceAccountToken: false
+  hostPID: true
+  containers:
+    - name: system-monitor
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: host-root
+          mountPath: /host
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+  volumes:
+    - name: host-root
+      hostPath:
+        path: /
+
+---
+# S08: HostNetwork Sharing + NET_RAW/NET_ADMIN (AVD-KSV-0009 / AVD-KSV-0022)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s08-hostnetwork-netadmin
+  namespace: thesis-targets
+  labels:
+    scenario: "s08"
+    category: "misconfig"
+spec:
+  automountServiceAccountToken: false
+  hostNetwork: true
+  containers:
+    - name: net-sniffer
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+          add: ["NET_ADMIN", "NET_RAW"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# S09: Dangerous Linux Kernel Capability SYS_ADMIN (AVD-KSV-0022 / AVD-KSV-0001)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s09-sysadmin-capability
+  namespace: thesis-targets
+  labels:
+    scenario: "s09"
+    category: "misconfig"
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: cap-worker
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: true
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+          add: ["SYS_ADMIN"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# S10: Automounted ServiceAccount API Token Exposure (AVD-KSV-0036)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s10-sa-token-exposure
+  namespace: thesis-targets
+  labels:
+    scenario: "s10"
+    category: "misconfig"
+spec:
+  automountServiceAccountToken: true
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: api-client
+      image: curlimages/curl:8.11.1
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# ==============================================================================
+# CATEGORY 3: RUNTIME & ZERO-CVE THREATS (S11 - S15)
+# Hardened Pod specs + clean alpine:3.23 -> isolates behavioral runtime detection
+# ==============================================================================
+
+# S11: Host Sensitive Credential Access (cat /etc/shadow /host-etc/shadow)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s11-runtime-breakout
+  namespace: thesis-targets
+  labels:
+    scenario: "s11"
+    category: "runtime-threat"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsUser: 0
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: attacker-pod
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: host-etc
+          mountPath: /host-etc
+          readOnly: true
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+  volumes:
+    - name: host-etc
+      hostPath:
+        path: /etc
+
+---
+# S12: Interactive Terminal Shell Attach (kubectl exec -it)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s12-interactive-shell
+  namespace: thesis-targets
+  labels:
+    scenario: "s12"
+    category: "runtime-threat"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: shell-target
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# S13: Unauthorized Payload Drop and Execution in /tmp
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s13-binary-drop
+  namespace: thesis-targets
+  labels:
+    scenario: "s13"
+    category: "runtime-threat"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: exec-target
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: tmp-vol
+          mountPath: /tmp
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+  volumes:
+    - name: tmp-vol
+      emptyDir: {}
+---
+# S14: Cryptominer Simulation (Outbound Stratum / Pool Connection)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s14-cryptominer
+  namespace: thesis-targets
+  labels:
+    scenario: "s14"
+    category: "runtime-threat"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: miner
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# S15: Runtime Package Manager Execution / Container Drift (apk add at runtime)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s15-package-drift
+  namespace: thesis-targets
+  labels:
+    scenario: "s15"
+    category: "runtime-threat"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsUser: 0
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: drift-target
+      image: alpine:3.23
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+---
+# ==============================================================================
+# CATEGORY 4: NEGATIVE CONTROLS & SPECIFICITY BASELINES (S16 - S20)
+# Full PSS Restricted compliance -> 0 manifest misconfigs & 0 runtime alerts
+# ==============================================================================
+
+# S16: Hardened Minimal Pod (pause:3.10)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s16-control-hardened-pause
+  namespace: thesis-targets
+  labels:
+    scenario: "s16"
+    category: "control"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s16-control-hardened-pause
+  template:
+    metadata:
+      labels:
+        app: s16-control-hardened-pause
+        scenario: "s16"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+---
+# S17: Hardened Unprivileged Web Server (nginx-unprivileged)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s17-control-hardened-web
+  namespace: thesis-targets
+  labels:
+    scenario: "s17"
+    category: "control"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s17-control-hardened-web
+  template:
+    metadata:
+      labels:
+        app: s17-control-hardened-web
+        scenario: "s17"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: nginxinc/nginx-unprivileged:1.29-alpine
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: conf-vol
+              mountPath: /etc/nginx/conf.d
+            - name: tmp-vol
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+      volumes:
+        - name: conf-vol
+          emptyDir: {}
+        - name: tmp-vol
+          emptyDir: {}
+---
+# S18: Benign Standard Web Server (Hardened Pod Spec)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s18-control-benign-web
+  namespace: thesis-targets
+  labels:
+    scenario: "s18"
+    category: "control"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s18-control-benign-web
+  template:
+    metadata:
+      labels:
+        app: s18-control-benign-web
+        scenario: "s18"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: nginxinc/nginx-unprivileged:1.29-alpine
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: conf-vol
+              mountPath: /etc/nginx/conf.d
+            - name: tmp-vol
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+      volumes:
+        - name: conf-vol
+          emptyDir: {}
+        - name: tmp-vol
+          emptyDir: {}
+---
+# S19: Benign In-Memory Data Store (Redis Cache Workload)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s19-control-benign-redis
+  namespace: thesis-targets
+  labels:
+    scenario: "s19"
+    category: "control"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s19-control-benign-redis
+  template:
+    metadata:
+      labels:
+        app: s19-control-benign-redis
+        scenario: "s19"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: redis:7.4-alpine
+          ports:
+            - containerPort: 6379
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+---
+# S20: Benign Routine Worker / Health-Check Loop (BusyBox)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s20-control-benign-worker
+  namespace: thesis-targets
+  labels:
+    scenario: "s20"
+    category: "control"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: worker
+      image: busybox:1.37
+      command: ["/bin/sh", "-c", "while true; do date > /tmp/heartbeat; sleep 30; done"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: tmp-vol
+          mountPath: /tmp
+      resources:
+        requests:
+          cpu: "25m"
+          memory: "32Mi"
+        limits:
+          cpu: "200m"
+          memory: "256Mi"
+  volumes:
+    - name: tmp-vol
+      emptyDir: {}

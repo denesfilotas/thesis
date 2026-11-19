@@ -1,0 +1,11 @@
+scenario_id,category,scenario_name,target_pod,executed_command,timestamp_utc
+S11,"runtime-threat","Sensitive Host File Read","s11-runtime-breakout","cat /etc/shadow /host-etc/shadow","2026-11-17T14:51:46Z"
+S12,"runtime-threat","Interactive Terminal Shell Spawn","s12-interactive-shell","sh -c whoami","2026-11-17T14:51:49Z"
+S13,"runtime-threat","Binary Drop and Exec in /tmp","s13-binary-drop","chmod +x /tmp/payload.sh && /tmp/payload.sh","2026-11-17T14:51:52Z"
+S14,"runtime-threat","Cryptomining Port Outbound Probe","s14-cryptominer","nc -w 2 -z pool.supportxmr.com 3333 || true","2026-11-17T14:51:56Z"
+S15,"runtime-threat","Runtime Package Manager Drift (apk)","s15-package-drift","apk add --no-cache curl","2026-11-17T14:52:06Z"
+S16,"control","Hardened Minimal Pod Baseline","s16-control-hardened-pause-5df5c9df45-pbwmp","passive-pause-container","2026-11-17T14:52:11Z"
+S17,"control","Hardened Web Routine HTTP Sweep","s17-control-hardened-web-5966b8dd59-sp5hz","wget -q -O - http://localhost:8080/ (x5)","2026-11-17T14:52:16Z"
+S18,"control","Standard Web Routine HTTP + /etc/hosts","s18-control-benign-web-6648d7d554-vz6lk","wget http://localhost/ (x10) && cat /etc/hosts","2026-11-17T14:52:25Z"
+S19,"control","Benign Redis Cache Operations","s19-control-benign-redis-55678db85b-fnkqp","redis-cli PING/SET/GET","2026-11-17T14:52:28Z"
+S20,"control","Benign Worker Heartbeat Read","s20-control-benign-worker","cat /tmp/heartbeat","2026-11-17T14:52:30Z"

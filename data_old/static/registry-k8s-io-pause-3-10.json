@@ -1,0 +1,79 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.76.2"
+  },
+  "ReportID": "01a1e985-6939-71ce-ac03-8d0cc089cb5d",
+  "CreatedAt": "2026-11-17T12:39:56.985120757Z",
+  "ArtifactID": "sha256:a3646febc0d73870de12b91ce3f0e70875001251a5f83c2040227a06122667e5",
+  "ArtifactName": "registry.k8s.io/pause:3.10",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "Size": 737792,
+    "ImageID": "sha256:873ed75102791e5b0b8a7fcd41606c92fcec98d56d05ead4ac5131650004c136",
+    "DiffIDs": [
+      "sha256:d8bdedd33a4e22f5cb6ca641a7ada5f9e6a92ad001589480818a136184c7ce34"
+    ],
+    "RepoTags": [
+      "registry.k8s.io/pause:3.10"
+    ],
+    "RepoDigests": [
+      "registry.k8s.io/pause@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a"
+    ],
+    "Reference": "registry.k8s.io/pause:3.10",
+    "ImageConfig": {
+      "architecture": "amd64",
+      "created": "2024-05-23T20:42:04.96991089Z",
+      "history": [
+        {
+          "created": "2024-05-23T20:42:04.96991089Z",
+          "created_by": "ARG ARCH",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2024-05-23T20:42:04.96991089Z",
+          "created_by": "ADD bin/pause-linux-amd64 /pause # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2024-05-23T20:42:04.96991089Z",
+          "created_by": "USER 65535:65535",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2024-05-23T20:42:04.96991089Z",
+          "created_by": "ENTRYPOINT [\"/pause\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        }
+      ],
+      "os": "linux",
+      "rootfs": {
+        "type": "layers",
+        "diff_ids": [
+          "sha256:d8bdedd33a4e22f5cb6ca641a7ada5f9e6a92ad001589480818a136184c7ce34"
+        ]
+      },
+      "config": {
+        "Entrypoint": [
+          "/pause"
+        ],
+        "Env": [
+          "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        ],
+        "User": "65535:65535",
+        "WorkingDir": "/"
+      }
+    },
+    "Layers": [
+      {
+        "Size": 737792,
+        "Digest": "sha256:61d9e957431bdf7a34f31cbcb23fe7966ab9da5c1df35138b1e752af15b69669",
+        "DiffID": "sha256:d8bdedd33a4e22f5cb6ca641a7ada5f9e6a92ad001589480818a136184c7ce34"
+      }
+    ]
+  }
+}
+

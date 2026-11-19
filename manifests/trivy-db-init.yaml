@@ -1,0 +1,22 @@
+# manifests/trivy-db-init.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: trivy-db-init
+  namespace: default
+spec:
+  ttlSecondsAfterFinished: 60
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: trivy-init
+          image: aquasec/trivy:latest
+          args: ["image", "--download-db-only"]
+          volumeMounts:
+            - name: trivy-cache
+              mountPath: /root/.cache/
+      volumes:
+        - name: trivy-cache
+          persistentVolumeClaim:
+            claimName: trivy-cache-pvc

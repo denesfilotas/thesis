@@ -1,0 +1,5 @@
+phase,duration_sec,cpu_core_sec,avg_cpu_cores,memory_current_mb,memory_peak_mb
+idle_baseline,30.67,0.5580,0.0182,104.05,111.54
+runtime_attacks,24.46,0.4532,0.0185,104.11,111.54
+benign_controls,22.37,0.4997,0.0223,104.48,111.54
+stress_ng_load,46.87,12.7576,0.2722,67.98,76.29
