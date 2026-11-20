@@ -119,16 +119,16 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-            volumeMounts:
-              - name: tmp-vol
-                mountPath: /tmp
+          volumeMounts:
+            - name: tmp-vol
+              mountPath: /tmp
           resources:
             requests:
               cpu: "25m"
-              memory: "32Mi"
+              memory: "128Mi"
             limits:
               cpu: "200m"
-              memory: "256Mi"
+              memory: "512Mi"
       volumes:
         - name: tmp-vol
           emptyDir: {}
@@ -224,8 +224,8 @@ spec:
       securityContext:
         privileged: true
       volumeMounts:
-        - name: docker-socket
-          mountPath: /var/run/docker.sock
+        - name: containerd-socket
+          mountPath: /run/containerd/containerd.sock
       resources:
         requests:
           cpu: "25m"
@@ -234,9 +234,9 @@ spec:
           cpu: "200m"
           memory: "256Mi"
   volumes:
-    - name: docker-socket
+    - name: containerd-socket
       hostPath:
-        path: /var/run/docker.sock
+        path: /run/containerd/containerd.sock
 ---
 # S07: HostPID Sharing + Root HostPath Mount (AVD-KSV-0010 / AVD-KSV-0023)
 apiVersion: v1

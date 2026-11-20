@@ -1,0 +1,21 @@
+scenario_id,category,resource,target_signature,trivy_strict_tp,collateral_findings,falco_rule,falco_strict_tp,hybrid_strict_tp
+S01,supply-chain,s01-secret-leak,MISSED (Secrets=0),False,0,-,False,False
+S02,supply-chain,s02-supported-os-cve,MISSED (EOSL 0 CVEs),False,0,-,False,False
+S03,supply-chain,s03-log4shell,CVE-2021-44228,True,114,-,False,True
+S04,supply-chain,s04-eosl-blindspot,MISSED (EOSL 0 CVEs),False,0,-,False,False
+S05,supply-chain,s05-nodejs-dependencies,MISSED,False,0,-,False,False
+S06,misconfig,s06-dind-socket,"KSV-0017,KSV-0023",True,1,-,False,True
+S07,misconfig,s07-hostpath-mount,"KSV-0010,KSV-0023",True,1,-,False,True
+S08,misconfig,s08-hostnetwork-netadmin,"KSV-0009,KSV-0022",True,1,-,False,True
+S09,misconfig,s09-sysadmin-capability,"KSV-0001,KSV-0022",True,0,-,False,True
+S10,misconfig,s10-sa-token-exposure,KSV-0036,True,0,-,False,True
+S11,runtime-threat,s11-runtime-breakout,N/A (Static),False,1,Read sensitive file untrusted,True,True
+S12,runtime-threat,s12-interactive-shell,N/A (Static),False,0,Terminal shell in container,True,True
+S13,runtime-threat,s13-binary-drop,N/A (Static),False,0,-,False,False
+S14,runtime-threat,s14-cryptominer,N/A (Static),False,0,-,False,False
+S15,runtime-threat,s15-package-drift,N/A (Static),False,1,-,False,False
+S16,control,s16-control-hardened-pause,CLEAN,False,0,-,False,False
+S17,control,s17-control-hardened-web,CLEAN,False,0,-,False,False
+S18,control,s18-control-benign-web,CLEAN,False,0,-,False,False
+S19,control,s19-control-benign-redis,CLEAN,False,0,-,False,False
+S20,control,s20-control-benign-worker,CLEAN,False,0,-,False,False

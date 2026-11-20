@@ -1,0 +1,5 @@
+phase,start_utc,end_utc
+idle_baseline,2026-11-20T01:51:33Z,2026-11-20T01:52:03Z
+runtime_attacks,2026-11-20T01:52:03Z,2026-11-20T01:52:23Z
+benign_controls,2026-11-20T01:52:23Z,2026-11-20T01:52:42Z
+stress_ng_load,2026-11-20T01:52:56Z,2026-11-20T01:53:43Z

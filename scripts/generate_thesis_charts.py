@@ -115,10 +115,14 @@ def plot_falco_stress(
     phases_csv="data/attacks/phase_timestamps.csv",
 ):
     stress_start = None
+    stress_dur = 46.6
     with open(phases_csv, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if row["phase"].strip() == "stress_ng_load":
                 stress_start = datetime.fromisoformat(row["start_utc"].replace("Z", "+00:00")).timestamp()
+                if row.get("end_utc"):
+                    stress_end = datetime.fromisoformat(row["end_utc"].replace("Z", "+00:00")).timestamp()
+                    stress_dur = max(1.0, stress_end - stress_start)
 
     snapshots = []
     with open(falco_log, "r", encoding="utf-8", errors="replace") as f:
@@ -140,7 +144,7 @@ def plot_falco_stress(
             except Exception:
                 continue
 
-    window = [s for s in snapshots if stress_start and (stress_start - 12) <= s["ts"] <= (stress_start + 55)]
+    window = [s for s in snapshots if stress_start and (stress_start - 12) <= s["ts"] <= (stress_start + stress_dur + 10)]
     if len(window) < 3:
         window = snapshots[-30:]
 
@@ -169,8 +173,8 @@ def plot_falco_stress(
 
     if stress_start and (t0 <= stress_start <= window[-1]["ts"]):
         s_rel = stress_start - t0
-        ax_top.axvspan(s_rel, min(s_rel + 45, t_rel[-1]), color=C_ORANGE, alpha=0.10)
-        ax_bot.axvspan(s_rel, min(s_rel + 45, t_rel[-1]), color=C_ORANGE, alpha=0.10)
+        ax_top.axvspan(s_rel, min(s_rel + stress_dur, t_rel[-1]), color=C_ORANGE, alpha=0.10)
+        ax_bot.axvspan(s_rel, min(s_rel + stress_dur, t_rel[-1]), color=C_ORANGE, alpha=0.10)
 
     lines = l1 + l2
     ax_top.legend(lines, [l.get_label() for l in lines], loc="upper left", frameon=True)
@@ -179,7 +183,7 @@ def plot_falco_stress(
     ax_bot.plot(t_rel, rss, color=C_TEAL, linewidth=1.8, label="Userspace VmRSS (MB)")
     ax_bot.set_ylabel("VmRSS (MB)")
     ax_bot.set_xlabel("Elapsed Time (seconds)")
-    ax_bot.set_ylim(100, 170)
+    ax_bot.set_ylim(100, max(rss) * 1.15 if rss else 270)
     ax_bot.legend(loc="upper right", frameon=True)
 
     fig.tight_layout()
@@ -189,18 +193,47 @@ def plot_falco_stress(
 # ==============================================================================
 # FIGURE 3: Falco Cgroup v2 CPU & Memory Footprint Across Operational Phases
 # ==============================================================================
-def plot_falco_phases(csv_path="data/results/falco_phase_telemetry.csv"):
+def plot_falco_phases(
+    csv_path="data/results/falco_phase_telemetry.csv",
+    phases_csv="data/attacks/phase_timestamps.csv",
+):
     with open(csv_path, "r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
 
-    phase_labels = {
-        "idle_baseline": "Idle Baseline\n(30.6s)",
-        "runtime_attacks": "Runtime Attacks\n(S11–S15)",
-        "benign_controls": "Benign Controls\n(S16–S20)",
-        "stress_ng_load": "stress-ng Flood\n(46.8s)",
-    }
+    ts_durations = {}
+    if os.path.exists(phases_csv):
+        with open(phases_csv, "r", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r.get("start_utc") and r.get("end_utc"):
+                    t0 = datetime.fromisoformat(r["start_utc"].replace("Z", "+00:00")).timestamp()
+                    t1 = datetime.fromisoformat(r["end_utc"].replace("Z", "+00:00")).timestamp()
+                    ts_durations[r["phase"].strip()] = max(0.0, t1 - t0)
 
-    names = [phase_labels.get(r["phase"], r["phase"]) for r in rows]
+    def get_duration(r):
+        for k, v in r.items():
+            if "dur" in k.lower() and v:
+                try:
+                    val = float(v)
+                    if val > 0:
+                        return val
+                except ValueError:
+                    pass
+        return ts_durations.get(r["phase"].strip(), 0.0)
+
+    def format_phase_label(r):
+        phase = r["phase"].strip()
+        dur = get_duration(r)
+        if phase == "idle_baseline":
+            return f"Idle Baseline\n({dur:.1f}s)"
+        if phase == "runtime_attacks":
+            return "Runtime Attacks\n(S11–S15)"
+        if phase == "benign_controls":
+            return "Benign Controls\n(S16–S20)"
+        if phase == "stress_ng_load":
+            return f"stress-ng Flood\n({dur:.1f}s)"
+        return phase
+
+    names = [format_phase_label(r) for r in rows]
     avg_cores = [float(r["cgroup_avg_cores"]) for r in rows]
     rss_mem = [float(r["falco_rss_peak_mb"]) for r in rows]
     cg_mem = [float(r["cgroup_peak_mem_mb"]) for r in rows]
@@ -229,7 +262,7 @@ def plot_falco_phases(csv_path="data/results/falco_phase_telemetry.csv"):
     ax2.set_xticks(x)
     ax2.set_xticklabels(names)
     ax2.set_ylabel("Memory Footprint (MB)")
-    ax2.set_ylim(0, 175)
+    ax2.set_ylim(0, max(max(rss_mem), max(cg_mem)) * 1.25)
     ax2.set_title("(b) Resident vs. Cgroup-Charged Memory")
     ax2.legend(loc="upper right", frameon=True)
     for bars in (b_rss, b_cg):

@@ -29,6 +29,7 @@ restart_falco_and_attach_logs() {
   echo "[*] Restarting Falco DaemonSet to reset cgroup peak & kernel clock sync..."
   kubectl rollout restart ds/falco -n falco > /dev/null
   kubectl rollout status ds/falco -n falco --timeout=120s > /dev/null
+  sleep 2
   kubectl wait --for=condition=Ready pod -n falco -l app.kubernetes.io/name=falco --timeout=60s > /dev/null
 
   # Allow 5s for modern_bpf ring buffers and rule engine to finish initialization

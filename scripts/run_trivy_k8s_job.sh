@@ -61,8 +61,14 @@ spec:
               DURATION=\$(awk "BEGIN {printf \"%.2f\", (\$END - \$START)}")
 
               PEAK_BYTES=\$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes)
-              CPU_USEC=\$(awk '/usage_usec/ {print \$2}' /sys/fs/cgroup/cpu.stat)
-              CPU_SEC=\$(awk "BEGIN {printf \"%.4f\", \$CPU_USEC / 1000000}")
+              CPU_SEC=0
+              if [ -f /sys/fs/cgroup/cpu.stat ]; then
+                CPU_USEC=\$(awk '/usage_usec/ {print \$2}' /sys/fs/cgroup/cpu.stat)
+                CPU_SEC=\$(awk "BEGIN {printf \"%.4f\", \$CPU_USEC / 1000000}")
+              elif [ -f /sys/fs/cgroup/cpuacct/cpuacct.usage ]; then
+                CPU_NSEC=\$(cat /sys/fs/cgroup/cpuacct/cpuacct.usage)
+                CPU_SEC=\$(awk "BEGIN {printf \"%.4f\", \$CPU_NSEC / 1000000000}")
+              fi
               PEAK_MB=\$(awk "BEGIN {printf \"%.2f\", \$PEAK_BYTES / 1024 / 1024}")
 
               if [ -f /tmp/k8s_scan.json ]; then

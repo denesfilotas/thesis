@@ -1,4 +1,11 @@
-minikube
-kubectl
-helm
+Windows 11 Pro 25H2
+docker desktop 4.99.0
+wsl 3.0.5
+git bash idk
+minikube v1.39.0 (incl. kubectl v1.37.0) 
 jq
+minikube ssh "sudo sed -i 's/discard_unpacked_layers = true/discard_unpacked_layers = false/g' /etc/containerd/config.toml && sudo systemctl restart containerd"
+
+Processzor	Intel(R) Core(TM) i5-14600KF, 3500 Mhz, 14 mag, 20 logikai processzor
+
+

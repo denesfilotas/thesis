@@ -25,7 +25,7 @@ reset_and_init_dbs() {
   local job_name="trivy-cache-init"
   kubectl delete job "$job_name" -n default --ignore-not-found > /dev/null 2>&1
 
-  echo "  [INIT] Clearing and re-populating Trivy DBs..."
+  echo -n "[*] Clearing and re-populating Trivy DBs... "
   cat <<EOF | kubectl apply -f - > /dev/null
 apiVersion: batch/v1
 kind: Job
@@ -59,6 +59,7 @@ EOF
 
   kubectl wait --for=condition=complete "job/${job_name}" -n default --timeout=300s > /dev/null
   kubectl delete job "$job_name" -n default --ignore-not-found > /dev/null 2>&1
+  echo Done.
 }
 
 clear_cache() {
@@ -66,7 +67,7 @@ clear_cache() {
   local job_name="trivy-cache-init-r${round_num}"
   kubectl delete job "$job_name" -n default --ignore-not-found > /dev/null 2>&1
 
-  echo "  [INIT] Clearing Trivy scan cache..."
+  echo -n "  [INIT] Clearing Trivy scan cache... "
   cat <<EOF | kubectl apply -f - > /dev/null
 apiVersion: batch/v1
 kind: Job
@@ -86,7 +87,7 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - |
-              trivy --cache-dir /root/.cache clear --scan-cache
+              trivy --cache-dir /root/.cache clean --scan-cache
           volumeMounts:
             - name: trivy-cache
               mountPath: /root/.cache/
@@ -98,6 +99,7 @@ EOF
 
   kubectl wait --for=condition=complete "job/${job_name}" -n default --timeout=300s > /dev/null
   kubectl delete job "$job_name" -n default --ignore-not-found > /dev/null 2>&1
+  echo Done.
 }
 
 reset_and_init_dbs
@@ -122,6 +124,14 @@ for ROUND in $(seq 1 "$TOTAL_ROUNDS"); do
   for IMG in $TARGET_IMAGES; do
     SAFE_NAME=$(echo "$IMG" | sed 's|[/.:@]\+|-|g' | tr '[:upper:]' '[:lower:]' | cut -c 1-46 | sed 's/^-\|-$//')
     JOB_NAME="trivy-${SAFE_NAME}-rnd${ROUND}"
+    IMG_CANON_NAME=$(echo $IMG | awk '{
+      img = $0
+      if (img !~ /[:@]/) img = img ":latest"
+      n = split(img, parts, "/")
+      if (n == 1) print "docker.io/library/" img
+      else if (parts[1] !~ /[.:]/ && parts[1] != "localhost") print "docker.io/" img
+      else print img
+    }')
 
     kubectl delete job "$JOB_NAME" -n default --ignore-not-found > /dev/null 2>&1
 
@@ -151,27 +161,24 @@ spec:
           image: aquasec/trivy:latest
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
+          env:
+            - name: CONTAINERD_NAMESPACE
+              value: "k8s.io"
           args:
             - |
               START=\$(awk '{print \$1}' /proc/uptime)
 
               trivy image --cache-dir /root/.cache --skip-db-update --skip-java-db-update --quiet --format json \
                 --scanners vuln,secret,misconfig \
-                --output /tmp/scan.json "${IMG}" 2>/dev/null
+                --image-src containerd \
+                --output /tmp/scan.json "${IMG_CANON_NAME}"
               STATUS=\$?
 
               END=\$(awk '{print \$1}' /proc/uptime)
               DURATION=\$(awk "BEGIN {printf \"%.2f\", (\$END - \$START)}")
 
-              PEAK_BYTES=0
+              PEAK_BYTES=\$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes)
               CPU_SEC=0
-
-              if [ -f /sys/fs/cgroup/memory.peak ]; then
-                PEAK_BYTES=\$(cat /sys/fs/cgroup/memory.peak)
-              elif [ -f /sys/fs/cgroup/memory/memory.max_usage_in_bytes ]; then
-                PEAK_BYTES=\$(cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes)
-              fi
-
               if [ -f /sys/fs/cgroup/cpu.stat ]; then
                 CPU_USEC=\$(awk '/usage_usec/ {print \$2}' /sys/fs/cgroup/cpu.stat)
                 CPU_SEC=\$(awk "BEGIN {printf \"%.4f\", \$CPU_USEC / 1000000}")
@@ -179,7 +186,6 @@ spec:
                 CPU_NSEC=\$(cat /sys/fs/cgroup/cpuacct/cpuacct.usage)
                 CPU_SEC=\$(awk "BEGIN {printf \"%.4f\", \$CPU_NSEC / 1000000000}")
               fi
-
               PEAK_MB=\$(awk "BEGIN {printf \"%.2f\", \$PEAK_BYTES / 1024 / 1024}")
 
               cat /tmp/scan.json
@@ -198,10 +204,24 @@ spec:
           volumeMounts:
             - name: trivy-cache
               mountPath: /root/.cache/
+            - name: containerd-socket
+              mountPath: /run/containerd/containerd.sock
+              readOnly: true
+            - name: containerd-data
+              mountPath: /var/lib/containerd
+              readOnly: true
       volumes:
         - name: trivy-cache
           persistentVolumeClaim:
             claimName: trivy-cache-pvc
+        - name: containerd-socket
+          hostPath:
+            path: /run/containerd/containerd.sock
+            type: Socket
+        - name: containerd-data
+          hostPath:
+            path: /var/lib/containerd
+            type: Directory
 EOF
 
     kubectl wait --for=condition=complete "job/${JOB_NAME}" -n default --timeout=300s > /dev/null

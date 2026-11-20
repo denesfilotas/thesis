@@ -1,0 +1,6 @@
+target,run,duration_seconds,peak_memory_mb,total_cpu_seconds
+k8s-namespace:thesis-targets,1,4.64,144.25,1.3612
+k8s-namespace:thesis-targets,2,4.20,142.58,1.3426
+k8s-namespace:thesis-targets,3,4.18,141.41,1.3017
+k8s-namespace:thesis-targets,4,4.16,141.87,1.2986
+k8s-namespace:thesis-targets,5,4.20,141.46,1.3292
