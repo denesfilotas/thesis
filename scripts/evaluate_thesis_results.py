@@ -379,6 +379,7 @@ def evaluate_detection_matrices(image_findings, k8s_misconfigs, falco_alerts):
     strict_trivy_dom = {"TP": 0, "FP": 0, "TN": 0, "FN": 0}
     strict_falco_dom = {"TP": 0, "FP": 0, "TN": 0, "FN": 0}
     strict_trivy_full = {"TP": 0, "FP": 0, "TN": 0, "FN": 0}
+    coarse_trivy_full = {"TP": 0, "FP": 0, "TN": 0, "FN": 0}
     strict_falco_full = {"TP": 0, "FP": 0, "TN": 0, "FN": 0}
     strict_hybrid_full = {"TP": 0, "FP": 0, "TN": 0, "FN": 0}
     coarse_hybrid_full = {"TP": 0, "FP": 0, "TN": 0, "FN": 0}
@@ -464,11 +465,13 @@ def evaluate_detection_matrices(image_findings, k8s_misconfigs, falco_alerts):
         # Full 20-scenario lifecycle updates
         if cat != "control":
             strict_trivy_full["TP" if trivy_strict else "FN"] += 1
+            coarse_trivy_full["TP" if trivy_coarse else "FN"] += 1
             strict_falco_full["TP" if falco_strict else "FN"] += 1
             strict_hybrid_full["TP" if hybrid_strict else "FN"] += 1
             coarse_hybrid_full["TP" if hybrid_coarse else "FN"] += 1
         else:
             strict_trivy_full["FP" if trivy_strict else "TN"] += 1
+            coarse_trivy_full["FP" if trivy_coarse else "TN"] += 1
             strict_falco_full["FP" if falco_strict else "TN"] += 1
             strict_hybrid_full["FP" if hybrid_strict else "TN"] += 1
             coarse_hybrid_full["FP" if hybrid_coarse else "TN"] += 1
@@ -495,6 +498,7 @@ def evaluate_detection_matrices(image_findings, k8s_misconfigs, falco_alerts):
         {"scope": "Trivy Strict (Static Domain S01-S10 + S16-S20)", **compute_metrics(**strict_trivy_dom)},
         {"scope": "Falco Strict (Runtime Domain S11-S15 + S16-S20)", **compute_metrics(**strict_falco_dom)},
         {"scope": "Trivy Strict Alone (Full 20-Scenario Lifecycle)", **compute_metrics(**strict_trivy_full)},
+        {"scope": "Trivy Coarse Alone (Full 20-Scenario Lifecycle)", **compute_metrics(**coarse_trivy_full)},
         {"scope": "Falco Strict Alone (Full 20-Scenario Lifecycle)", **compute_metrics(**strict_falco_full)},
         {"scope": "Hybrid Strict Trivy+Falco (Full 20-Scenario)", **compute_metrics(**strict_hybrid_full)},
         {"scope": "Hybrid Coarse Workload-Gate (Full 20-Scenario)", **compute_metrics(**coarse_hybrid_full)},

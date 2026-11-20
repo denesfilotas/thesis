@@ -287,6 +287,7 @@ def plot_detection_efficacy(csv_path="data/results/confusion_matrices.csv"):
     full_rows = [r for r in rows if "Full 20-Scenario" in r["scope"]]
     labels = [
         "Trivy Strict\n(Alone)",
+        "Trivy Coarse\n(Alone)",
         "Falco Strict\n(Alone)",
         "Hybrid Strict\n(Trivy + Falco)",
         "Hybrid Coarse\n(Workload Gate)",
