@@ -38,6 +38,11 @@ def safe_name(image: str) -> str:
         out.append("-" if ch in "/.:@" else ch)
     return "".join(out)[:46]
 
+def short_image_name(image: str) -> str:
+    for prefix in ("docker.io/library/", "docker.io/"):
+        if image.startswith(prefix):
+            return image[len(prefix):]
+    return image
 
 def normalize_ksv_id(raw_id: str) -> str:
     # Normalizes "AVD-KSV-0017" or "KSV017" -> "KSV-0017"
@@ -183,8 +188,11 @@ def evaluate_trivy_findings(static_dir="data/static"):
                     record["os_cve_count"] += 1
             record["SECRETS"] += len(res.get("Secrets") or [])
 
+        short_art = short_image_name(artifact)
         image_findings[artifact] = record
         image_findings[safe_name(artifact)] = record
+        image_findings[short_art] = record
+        image_findings[safe_name(short_art)] = record
 
     return image_findings, k8s_misconfigs_by_resource
 
