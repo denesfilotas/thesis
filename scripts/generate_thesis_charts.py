@@ -8,6 +8,7 @@ import json
 import os
 from datetime import datetime
 import matplotlib.pyplot as plt
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 import numpy as np
 
 OUT_DIR = "thesis/figures"
@@ -87,9 +88,9 @@ def plot_trivy_benchmarks(csv_path="data/results/trivy_performance_summary.csv")
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 5.0), sharey=True)
 
     ax1.barh(y + h / 2, cold_dur, height=h, xerr=cold_dur_sd, capsize=3,
-             color=C_ORANGE, edgecolor="black", linewidth=0.5, label="Cold Image Cache (N=5)")
+             color=C_BLUE, edgecolor="black", linewidth=0.5, label="Cold Image Cache (N=5)")
     ax1.barh(y - h / 2, warm_dur, height=h, xerr=warm_dur_sd, capsize=3,
-             color=C_BLUE, edgecolor="black", linewidth=0.5, label="Warm Image / K8s API Audit (N=5)")
+             color=C_ORANGE, edgecolor="black", linewidth=0.5, label="Warm Image / K8s API Audit (N=5)")
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels)
     ax1.set_xlabel("Scan Duration (seconds)")
@@ -97,9 +98,9 @@ def plot_trivy_benchmarks(csv_path="data/results/trivy_performance_summary.csv")
     ax1.legend(loc="lower right", frameon=True)
 
     ax2.barh(y + h / 2, cold_mem, height=h, xerr=cold_mem_sd, capsize=3,
-             color=C_ORANGE, edgecolor="black", linewidth=0.5, label="Cold Image Cache (N=5)")
+             color=C_BLUE, edgecolor="black", linewidth=0.5, label="Cold Image Cache (N=5)")
     ax2.barh(y - h / 2, warm_mem, height=h, xerr=warm_mem_sd, capsize=3,
-             color=C_BLUE, edgecolor="black", linewidth=0.5, label="Warm Image / K8s API Audit (N=5)")
+             color=C_ORANGE, edgecolor="black", linewidth=0.5, label="Warm Image / K8s API Audit (N=5)")
     ax2.set_xlabel("Cgroup Peak Memory (MB)")
     ax2.set_title("(b) Kernel Cgroup Peak RAM (memory.peak)")
 
@@ -324,10 +325,327 @@ def plot_detection_efficacy(csv_path="data/results/confusion_matrices.csv"):
     fig.tight_layout()
     save_fig(fig, "fig4_detection_efficacy_comparison")
 
+# ==============================================================================
+# FIGURE 5: Image Complexity vs. Scan Duration & Cgroup Peak RAM Scaling
+# ==============================================================================
+def plot_complexity_scaling(csv_path="data/results/trivy_performance_summary.csv"):
+    # Image structural complexity: (layers, compressed_mb, ecosystem_targets)
+    complexity = {
+        "registry.k8s.io/pause:3.10": (1, 0.30, 0),
+        "busybox:1.37": (1, 2.11, 0),
+        "alpine:3.23": (1, 3.67, 1),
+        "curlimages/curl:8.11.1": (3, 9.11, 1),
+        "redis:7.4-alpine": (7, 15.65, 1),
+        "nginxinc/nginx-unprivileged:1.29-alpine": (9, 22.01, 1),
+        "ubuntu:18.04": (1, 24.50, 1),
+        "ubuntu:jammy-20260509": (1, 28.36, 1),
+        "node:20.18-alpine": (4, 45.32, 2),
+        "madhuakula/k8s-goat-build-code:latest": (5, 84.75, 3),
+        "ghcr.io/christophetd/log4shell-vulnerable-app:latest": (5, 85.41, 2),
+        "docker:27.5-dind": (16, 130.57, 1),
+    }
+
+    with open(csv_path, "r", encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if int(r["cold_n"]) > 0 and r["image"] in complexity]
+
+    labels = [short_label(r["image"]) for r in rows]
+    layers = np.array([complexity[r["image"]][0] for r in rows])
+    comp_mb = np.array([complexity[r["image"]][1] for r in rows])
+    targets = np.array([complexity[r["image"]][2] for r in rows])
+
+    cold_dur = np.array([float(r["cold_dur_mean_s"]) for r in rows])
+    cold_dur_sd = np.array([float(r["cold_dur_sd_s"]) for r in rows])
+    warm_dur = np.array([float(r["warm_dur_mean_s"]) for r in rows])
+    warm_dur_sd = np.array([float(r["warm_dur_sd_s"]) for r in rows])
+
+    cold_mem = np.array([float(r["cold_mem_mean_mb"]) for r in rows])
+    cold_mem_sd = np.array([float(r["cold_mem_sd_mb"]) for r in rows])
+    warm_mem = np.array([float(r["warm_mem_mean_mb"]) for r in rows])
+    warm_mem_sd = np.array([float(r["warm_mem_sd_mb"]) for r in rows])
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    x_grid = np.linspace(0, 138, 200)
+    os_mask = targets <= 1
+    multi_mask = targets >= 2
+    sizes = 32 + layers * 7.5  # Encode layer count via marker area
+
+    def render_panel(ax, y_c, sd_c, y_w, sd_w, ylabel, title, ylim, callouts):
+        mc, bc = np.polyfit(comp_mb, y_c, 1)
+        r2_c = np.corrcoef(comp_mb, y_c)[0, 1] ** 2
+        mw, bw = np.polyfit(comp_mb, y_w, 1)
+        r2_w = np.corrcoef(comp_mb, y_w)[0, 1] ** 2
+
+        ax.plot(x_grid, mc * x_grid + bc, "--", color=C_BLUE, alpha=0.65, lw=1.3,
+                label=f"Cold Linear Fit ($R^2={r2_c:.2f}$)")
+        ax.plot(x_grid, mw * x_grid + bw, ":", color=C_ORANGE, alpha=0.75, lw=1.3,
+                label=f"Warm Linear Fit ($R^2={r2_w:.2f}$)")
+
+        ax.errorbar(comp_mb, y_c, yerr=sd_c, fmt="none", ecolor=C_BLUE, elinewidth=1.0, capsize=2.5, alpha=0.8)
+        ax.errorbar(comp_mb, y_w, yerr=sd_w, fmt="none", ecolor=C_ORANGE, elinewidth=1.0, capsize=2.5, alpha=0.8)
+
+        ax.scatter(comp_mb[os_mask], y_c[os_mask], s=sizes[os_mask], c=C_BLUE, marker="o",
+                   edgecolors="black", linewidths=0.6, zorder=4, label="Cold Cache (OS / Minimal)")
+        ax.scatter(comp_mb[multi_mask], y_c[multi_mask], s=sizes[multi_mask], c=C_BLUE, marker="D",
+                   edgecolors="black", linewidths=0.7, zorder=5, label="Cold Cache (Multi-Ecosystem)")
+        ax.scatter(comp_mb[os_mask], y_w[os_mask], s=sizes[os_mask], c=C_ORANGE, marker="o",
+                   edgecolors="black", linewidths=0.6, zorder=4, label="Warm Cache (OS / Minimal)")
+        ax.scatter(comp_mb[multi_mask], y_w[multi_mask], s=sizes[multi_mask], c=C_ORANGE, marker="D",
+                   edgecolors="black", linewidths=0.7, zorder=5, label="Warm Cache (Multi-Ecosystem)")
+
+        for img_name, dx, dy, ha in callouts:
+            idx = next(i for i, r in enumerate(rows) if r["image"] == img_name)
+            ax.annotate(
+                f"{labels[idx]} ({layers[idx]}L)",
+                xy=(comp_mb[idx], y_c[idx]),
+                xytext=(comp_mb[idx] + dx, y_c[idx] + dy),
+                ha=ha, fontsize=7.8,
+                arrowprops=dict(arrowstyle="-", color="#666666", lw=0.6, shrinkA=0, shrinkB=3),
+            )
+
+        ax.set_xlabel("Compressed Image Size (MB)")
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+        ax.set_xlim(-5, 142)
+        ax.set_ylim(*ylim)
+
+    render_panel(
+        ax1, cold_dur, cold_dur_sd, warm_dur, warm_dur_sd,
+        ylabel="Mean Scan Duration (seconds)",
+        title="(a) Compressed Image Size vs. Scan Duration",
+        ylim=(0.2, 4.15),
+        callouts=[
+            ("redis:7.4-alpine", 4.0, 0.35, "left"),
+            ("node:20.18-alpine", 4.0, 0.22, "left"),
+            ("madhuakula/k8s-goat-build-code:latest", -5.0, -0.45, "right"),
+            ("ghcr.io/christophetd/log4shell-vulnerable-app:latest", -4.0, 0.35, "right"),
+            ("docker:27.5-dind", -5.0, -0.35, "right"),
+        ],
+    )
+
+    render_panel(
+        ax2, cold_mem, cold_mem_sd, warm_mem, warm_mem_sd,
+        ylabel="Cgroup Peak Memory (MB)",
+        title="(b) Compressed Image Size vs. Cgroup Peak RAM",
+        ylim=(60, 880),
+        callouts=[
+            ("redis:7.4-alpine", 4.0, 65.0, "left"),
+            ("node:20.18-alpine", -4.0, 75.0, "right"),
+            ("madhuakula/k8s-goat-build-code:latest", 3.0, -95.0, "left"),
+            ("ghcr.io/christophetd/log4shell-vulnerable-app:latest", -4.0, 75.0, "right"),
+            ("docker:27.5-dind", -5.0, -55.0, "right"),
+        ],
+    )
+
+    handles, leg_labels = ax1.get_legend_handles_labels()
+    fig.legend(handles, leg_labels, loc="lower center", ncol=3, frameon=True, bbox_to_anchor=(0.5, -0.08))
+    fig.tight_layout()
+    fig.subplots_adjust(bottom=0.24)
+    save_fig(fig, "fig5_complexity_scaling")
+
+
+# ==============================================================================
+# FIGURE 6: Proposed Integrated Defense-in-Depth Container Security Framework
+# ==============================================================================
+def plot_integrated_framework():
+    fig, ax = plt.subplots(figsize=(11.8, 5.7))
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 56)
+    ax.axis("off")
+
+    ax.text(
+        50, 53.8,
+        "Proposed Integrated Defense-in-Depth Container Security Framework",
+        ha="center", va="center", fontsize=11.5, fontweight="bold", color="#111111",
+    )
+
+    def draw_box(x, y, w, h, facecolor, edgecolor, lw=1.0, rounding=0.8, zorder=2):
+        box = FancyBboxPatch(
+            (x, y), w, h,
+            boxstyle=f"round,pad=0,rounding_size={rounding}",
+            facecolor=facecolor, edgecolor=edgecolor, linewidth=lw, zorder=zorder,
+        )
+        ax.add_patch(box)
+
+    def draw_card(x, y, w, h, title, bullets, accent_color):
+        draw_box(x, y, w, h, facecolor="#FFFFFF", edgecolor=accent_color, lw=0.9, rounding=0.6, zorder=3)
+        ax.text(
+            x + 0.9, y + h - 1.5, title,
+            ha="left", va="center", fontsize=8.4, fontweight="bold", color=accent_color, zorder=4,
+        )
+        body = "\n".join(f"• {b}" for b in bullets)
+        ax.text(
+            x + 0.9, y + h - 2.85, body,
+            ha="left", va="top", fontsize=7.6, color="#222222", linespacing=1.34, zorder=4,
+        )
+
+    stages = [
+        {
+            "x": 2.0,
+            "color": C_BLUE,
+            "tint": "#F2F7FB",
+            "header": "1. Image Creation, Testing,\nand Accreditation",
+            "cards": [
+                (
+                    36.3, 8.4,
+                    "Image Minimization & Debloating",
+                    [
+                        "Cut scan time, RAM & collateral CVEs",
+                    ],
+                ),
+                (
+                    27.0, 8.4,
+                    "Static Image Gate (Trivy)",
+                    [
+                        "Fail builds on EOSL base images",
+                        "Automate scan triage to cut manual effort",
+                    ],
+                ),
+                (
+                    17.7, 8.4,
+                    "Application-Level SAST",
+                    [
+                        "Supplement image scans with code analysis",
+                        "Catch flaws in custom application logic",
+                        "Scan for exposed secrets in source",
+                    ],
+                ),
+            ],
+        },
+        {
+            "x": 35.0,
+            "color": C_PURPLE,
+            "tint": "#FAF3F7",
+            "header": "2. Image Storage and Retrieval",
+            "cards": [
+                (
+                    31.8, 12.9,
+                    "Immutable Digest Pinning",
+                    [
+                        "Pin production images to SHA256 hashes",
+                        "Prevent silent changes & outages",
+                        "Mitigate supply-chain tampering",
+                    ],
+                ),
+                (
+                    17.7, 12.9,
+                    "Pipeline & Cache Hygiene",
+                    [
+                        "Pin CI/CD pipelines to git commit hashes",
+                        "Attach persistent Trivy cache volumes",
+                        "Schedule manual DB updates for cached runs",
+                    ],
+                ),
+            ],
+        },
+        {
+            "x": 68.0,
+            "color": C_TEAL,
+            "tint": "#F1F9F6",
+            "header": "3. Container Deployment\nand Management",
+            "cards": [
+                (
+                    36.3, 8.4,
+                    "Admission Hardening (PSS)",
+                    [
+                        "Enforce Pod Security Standards (at least Baseline)",
+                        "Block privilege escalations at admission",
+                        "Drop unnecessary privileges"
+                    ],
+                ),
+                (
+                    27.0, 8.4,
+                    "Continuous Auditing & Re-Scanning",
+                    [
+                        "Periodically re-scan running images",
+                        "Audit live cluster resources for drift",
+                    ],
+                ),
+                (
+                    17.7, 8.4,
+                    "Tuned Runtime Detection (Falco)",
+                    [
+                        "Use modern_bpf with sized ring buffers",
+                        "Keep default rulesets up to date",
+                        "Add custom rules & app-level events",
+                    ],
+                ),
+            ],
+        },
+    ]
+
+    col_w = 30.0
+    for idx, st in enumerate(stages):
+        x0 = st["x"]
+        # Outer stage column
+        draw_box(x0, 16.8, col_w, 34.2, facecolor=st["tint"], edgecolor=st["color"], lw=1.1, rounding=0.9, zorder=1)
+        # Stage header banner
+        draw_box(x0, 45.6, col_w, 5.4, facecolor=st["color"], edgecolor=st["color"], lw=1.0, rounding=0.8, zorder=2)
+        ax.text(
+            x0 + col_w / 2, 48.3, st["header"],
+            ha="center", va="center", fontsize=8.8, fontweight="bold", color="white", zorder=3,
+        )
+
+        for cy, ch, ctitle, cbullets in st["cards"]:
+            draw_card(x0 + 1.0, cy, col_w - 2.0, ch, ctitle, cbullets, st["color"])
+
+        # Horizontal lifecycle progression arrows
+        if idx < len(stages) - 1:
+            arrow = FancyArrowPatch(
+                (x0 + col_w + 0.25, 33.9), (x0 + col_w + 2.75, 33.9),
+                arrowstyle="-|>,head_length=5.5,head_width=3.4",
+                linewidth=1.5, color="#333333", zorder=5,
+            )
+            ax.add_patch(arrow)
+
+    # Cross-cutting foundation layer: Operational Trust Boundaries (Section 6.4)
+    found_color = "#3B4252"
+    draw_box(2.0, 1.5, 96.0, 12.2, facecolor="#F4F5F7", edgecolor=found_color, lw=1.15, rounding=0.9, zorder=1)
+    draw_box(2.0, 9.9, 96.0, 3.8, facecolor=found_color, edgecolor=found_color, lw=1.0, rounding=0.8, zorder=2)
+    ax.text(
+        50.0, 11.8,
+        "Cross-Cutting Foundation: Operational Trust Boundaries & Least Privilege (Section 6.4)",
+        ha="center", va="center", fontsize=8.6, fontweight="bold", color="white", zorder=3,
+    )
+
+    foundation_cards = [
+        (
+            3.0, 46.2,
+            "Least-Privilege & Trust Boundary Separation",
+            [
+                "Restrict audit jobs & runtime daemons to minimum required permissions",
+                "Separate security tools with different access levels into distinct boundaries",
+            ],
+        ),
+        (
+            50.8, 46.2,
+            "Pipeline Parity & Mutual Cross-Monitoring",
+            [
+                "Vet security tools through the same CI/CD pipelines as application workloads",
+                "Scan Falco images with Trivy; monitor Trivy jobs with Falco for egress anomalies",
+            ],
+        ),
+    ]
+    for fx, fw, ftitle, fbullets in foundation_cards:
+        draw_card(fx, 2.3, fw, 6.8, ftitle, fbullets, found_color)
+
+    # Vertical bidirectional arrows linking Foundation Layer to all 3 lifecycle phases
+    for st in stages:
+        cx = st["x"] + col_w / 2
+        v_arrow = FancyArrowPatch(
+            (cx, 13.8), (cx, 16.7),
+            arrowstyle="<->,head_length=4,head_width=2.6",
+            linewidth=1.1, color=found_color, zorder=5,
+        )
+        ax.add_patch(v_arrow)
+
+    fig.tight_layout()
+    save_fig(fig, "fig6_integrated_security_framework")
 
 if __name__ == "__main__":
     plot_trivy_benchmarks()
     plot_falco_stress()
     plot_falco_phases()
     plot_detection_efficacy()
+    plot_complexity_scaling()
+    plot_integrated_framework()
     print(f"\n[✓] All thesis figures generated in {OUT_DIR}/")
