@@ -447,15 +447,15 @@ def plot_complexity_scaling(csv_path="data/results/trivy_performance_summary.csv
 # FIGURE 6: Proposed Integrated Defense-in-Depth Container Security Framework
 # ==============================================================================
 def plot_integrated_framework():
-    fig, ax = plt.subplots(figsize=(11.8, 5.7))
+    fig, ax = plt.subplots(figsize=(9.6, 6.2))
     ax.set_xlim(0, 100)
-    ax.set_ylim(0, 56)
+    ax.set_ylim(0, 64)
     ax.axis("off")
 
     ax.text(
-        50, 53.8,
+        50, 61.6,
         "Proposed Integrated Defense-in-Depth Container Security Framework",
-        ha="center", va="center", fontsize=11.5, fontweight="bold", color="#111111",
+        ha="center", va="center", fontsize=13.5, fontweight="bold", color="#111111",
     )
 
     def draw_box(x, y, w, h, facecolor, edgecolor, lw=1.0, rounding=0.8, zorder=2):
@@ -467,33 +467,34 @@ def plot_integrated_framework():
         ax.add_patch(box)
 
     def draw_card(x, y, w, h, title, bullets, accent_color):
-        draw_box(x, y, w, h, facecolor="#FFFFFF", edgecolor=accent_color, lw=0.9, rounding=0.6, zorder=3)
+        draw_box(x, y, w, h, facecolor="#FFFFFF", edgecolor=accent_color, lw=0.95, rounding=0.6, zorder=3)
         ax.text(
-            x + 0.9, y + h - 1.5, title,
-            ha="left", va="center", fontsize=8.4, fontweight="bold", color=accent_color, zorder=4,
+            x + 0.9, y + h - 1.85, title,
+            ha="left", va="center", fontsize=9.8, fontweight="bold", color=accent_color, zorder=4,
         )
         body = "\n".join(f"• {b}" for b in bullets)
         ax.text(
-            x + 0.9, y + h - 2.85, body,
-            ha="left", va="top", fontsize=7.6, color="#222222", linespacing=1.34, zorder=4,
+            x + 0.9, y + h - 3.55, body,
+            ha="left", va="top", fontsize=9.0, color="#222222", linespacing=1.35, zorder=4,
         )
 
     stages = [
         {
-            "x": 2.0,
+            "x": 1.5,
             "color": C_BLUE,
             "tint": "#F2F7FB",
             "header": "1. Image Creation, Testing,\nand Accreditation",
             "cards": [
                 (
-                    36.3, 8.4,
+                    41.65, 9.8,
                     "Image Minimization & Debloating",
                     [
+                        "Use minimal base images & debloaters",
                         "Cut scan time, RAM & collateral CVEs",
                     ],
                 ),
                 (
-                    27.0, 8.4,
+                    30.90, 9.8,
                     "Static Image Gate (Trivy)",
                     [
                         "Fail builds on EOSL base images",
@@ -501,7 +502,7 @@ def plot_integrated_framework():
                     ],
                 ),
                 (
-                    17.7, 8.4,
+                    20.15, 9.8,
                     "Application-Level SAST",
                     [
                         "Supplement image scans with code analysis",
@@ -512,13 +513,13 @@ def plot_integrated_framework():
             ],
         },
         {
-            "x": 35.0,
+            "x": 34.75,
             "color": C_PURPLE,
             "tint": "#FAF3F7",
             "header": "2. Image Storage and Retrieval",
             "cards": [
                 (
-                    31.8, 12.9,
+                    36.30, 15.1,
                     "Immutable Digest Pinning",
                     [
                         "Pin production images to SHA256 hashes",
@@ -527,7 +528,7 @@ def plot_integrated_framework():
                     ],
                 ),
                 (
-                    17.7, 12.9,
+                    20.20, 15.1,
                     "Pipeline & Cache Hygiene",
                     [
                         "Pin CI/CD pipelines to git commit hashes",
@@ -544,16 +545,16 @@ def plot_integrated_framework():
             "header": "3. Container Deployment\nand Management",
             "cards": [
                 (
-                    36.3, 8.4,
+                    41.65, 9.8,
                     "Admission Hardening (PSS)",
                     [
-                        "Enforce Pod Security Standards (at least Baseline)",
+                        "Enforce Pod Security Standards (Baseline+)",
                         "Block privilege escalations at admission",
                         "Drop unnecessary privileges"
                     ],
                 ),
                 (
-                    27.0, 8.4,
+                    30.90, 9.8,
                     "Continuous Auditing & Re-Scanning",
                     [
                         "Periodically re-scan running images",
@@ -561,7 +562,7 @@ def plot_integrated_framework():
                     ],
                 ),
                 (
-                    17.7, 8.4,
+                    20.15, 9.8,
                     "Tuned Runtime Detection (Falco)",
                     [
                         "Use modern_bpf with sized ring buffers",
@@ -573,43 +574,43 @@ def plot_integrated_framework():
         },
     ]
 
-    col_w = 30.0
+    col_w = 30.5
     for idx, st in enumerate(stages):
         x0 = st["x"]
         # Outer stage column
-        draw_box(x0, 16.8, col_w, 34.2, facecolor=st["tint"], edgecolor=st["color"], lw=1.1, rounding=0.9, zorder=1)
+        draw_box(x0, 19.2, col_w, 39.8, facecolor=st["tint"], edgecolor=st["color"], lw=1.15, rounding=0.9, zorder=1)
         # Stage header banner
-        draw_box(x0, 45.6, col_w, 5.4, facecolor=st["color"], edgecolor=st["color"], lw=1.0, rounding=0.8, zorder=2)
+        draw_box(x0, 52.4, col_w, 6.6, facecolor=st["color"], edgecolor=st["color"], lw=1.0, rounding=0.8, zorder=2)
         ax.text(
-            x0 + col_w / 2, 48.3, st["header"],
-            ha="center", va="center", fontsize=8.8, fontweight="bold", color="white", zorder=3,
+            x0 + col_w / 2, 55.7, st["header"],
+            ha="center", va="center", fontsize=10.5, fontweight="bold", color="white", zorder=3,
         )
 
         for cy, ch, ctitle, cbullets in st["cards"]:
-            draw_card(x0 + 1.0, cy, col_w - 2.0, ch, ctitle, cbullets, st["color"])
+            draw_card(x0 + 0.9, cy, col_w - 1.8, ch, ctitle, cbullets, st["color"])
 
         # Horizontal lifecycle progression arrows
         if idx < len(stages) - 1:
             arrow = FancyArrowPatch(
-                (x0 + col_w + 0.25, 33.9), (x0 + col_w + 2.75, 33.9),
-                arrowstyle="-|>,head_length=5.5,head_width=3.4",
-                linewidth=1.5, color="#333333", zorder=5,
+                (x0 + col_w + 0.2, 36.0), (x0 + col_w + 2.55, 36.0),
+                arrowstyle="-|>,head_length=5.5,head_width=3.5",
+                linewidth=1.6, color="#333333", zorder=5,
             )
             ax.add_patch(arrow)
 
     # Cross-cutting foundation layer: Operational Trust Boundaries (Section 6.4)
     found_color = "#3B4252"
-    draw_box(2.0, 1.5, 96.0, 12.2, facecolor="#F4F5F7", edgecolor=found_color, lw=1.15, rounding=0.9, zorder=1)
-    draw_box(2.0, 9.9, 96.0, 3.8, facecolor=found_color, edgecolor=found_color, lw=1.0, rounding=0.8, zorder=2)
+    draw_box(1.5, 1.5, 97.0, 14.3, facecolor="#F4F5F7", edgecolor=found_color, lw=1.2, rounding=0.9, zorder=1)
+    draw_box(1.5, 11.4, 97.0, 4.4, facecolor=found_color, edgecolor=found_color, lw=1.0, rounding=0.8, zorder=2)
     ax.text(
-        50.0, 11.8,
+        50.0, 13.6,
         "Cross-Cutting Foundation: Operational Trust Boundaries & Least Privilege (Section 6.4)",
-        ha="center", va="center", fontsize=8.6, fontweight="bold", color="white", zorder=3,
+        ha="center", va="center", fontsize=10.2, fontweight="bold", color="white", zorder=3,
     )
 
     foundation_cards = [
         (
-            3.0, 46.2,
+            2.4, 46.8,
             "Least-Privilege & Trust Boundary Separation",
             [
                 "Restrict audit jobs & runtime daemons to minimum required permissions",
@@ -617,24 +618,24 @@ def plot_integrated_framework():
             ],
         ),
         (
-            50.8, 46.2,
+            50.8, 46.8,
             "Pipeline Parity & Mutual Cross-Monitoring",
             [
                 "Vet security tools through the same CI/CD pipelines as application workloads",
-                "Scan Falco images with Trivy; monitor Trivy jobs with Falco for egress anomalies",
+                "Scan Falco images with Trivy; monitor Trivy jobs with Falco",
             ],
         ),
     ]
     for fx, fw, ftitle, fbullets in foundation_cards:
-        draw_card(fx, 2.3, fw, 6.8, ftitle, fbullets, found_color)
+        draw_card(fx, 2.4, fw, 8.1, ftitle, fbullets, found_color)
 
     # Vertical bidirectional arrows linking Foundation Layer to all 3 lifecycle phases
     for st in stages:
         cx = st["x"] + col_w / 2
         v_arrow = FancyArrowPatch(
-            (cx, 13.8), (cx, 16.7),
-            arrowstyle="<->,head_length=4,head_width=2.6",
-            linewidth=1.1, color=found_color, zorder=5,
+            (cx, 15.9), (cx, 19.1),
+            arrowstyle="<->,head_length=4.5,head_width=2.8",
+            linewidth=1.2, color=found_color, zorder=5,
         )
         ax.add_patch(v_arrow)
 
