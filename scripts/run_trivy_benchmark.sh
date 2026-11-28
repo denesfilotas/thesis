@@ -9,7 +9,6 @@ COLD_ROUNDS=5
 mkdir -p data/static data/metrics
 
 RAW_CSV="data/metrics/trivy_benchmarks.csv"
-AGG_CSV="data/metrics/trivy_benchmarks_summary.csv"
 
 # Discover all unique target images in the namespace
 TARGET_IMAGES=$(kubectl get pods -n thesis-targets -o jsonpath='{.items[*].spec.containers[*].image}' | tr ' ' '\n' | sort -u)
@@ -250,40 +249,5 @@ EOF
   done
 done
 
-# Compute Mean and Sample Standard Deviation (N-1) per image and mode
-awk -F',' '
-NR == 1 { next }
-{
-  key = $1 "|" $2
-  n[key]++
-  dur_s[key] += $4; dur_sq[key] += ($4 * $4)
-  mem_s[key] += $5; mem_sq[key] += ($5 * $5)
-  cpu_s[key] += $6; cpu_sq[key] += ($6 * $6)
-}
-END {
-  print "image,mode,runs,duration_mean_s,duration_sd_s,peak_mem_mean_mb,peak_mem_sd_mb,cpu_mean_s,cpu_sd_s"
-  for (key in n) {
-    split(key, parts, "|")
-    img = parts[1]; mode = parts[2]
-    c = n[key]
-    dm = dur_s[key] / c
-    mm = mem_s[key] / c
-    cm = cpu_s[key] / c
-
-    dv = (c > 1) ? (dur_sq[key] - (dur_s[key]^2)/c) / (c - 1) : 0
-    mv = (c > 1) ? (mem_sq[key] - (mem_s[key]^2)/c) / (c - 1) : 0
-    cv = (c > 1) ? (cpu_sq[key] - (cpu_s[key]^2)/c) / (c - 1) : 0
-
-    dsd = (dv > 0) ? sqrt(dv) : 0
-    msd = (mv > 0) ? sqrt(mv) : 0
-    csd = (cv > 0) ? sqrt(cv) : 0
-
-    printf "%s,%s,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f\n", img, mode, c, dm, dsd, mm, msd, cm, csd
-  }
-}
-' "$RAW_CSV" | (read -r header; echo "$header"; sort) > "$AGG_CSV"
-
 echo ""
-echo "[✓] All ${TOTAL_ROUNDS} rounds complete."
-echo "    Raw runs:  ${RAW_CSV}"
-echo "    Mean ± SD: ${AGG_CSV}"
+echo "[✓] All ${TOTAL_ROUNDS} rounds complete. Data saved to ${RAW_CSV}."

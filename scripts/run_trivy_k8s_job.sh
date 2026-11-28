@@ -8,7 +8,6 @@ TARGET_NS="thesis-targets"
 mkdir -p data/static data/metrics
 
 RAW_CSV="data/metrics/trivy_k8s_benchmarks.csv"
-AGG_CSV="data/metrics/trivy_k8s_benchmarks_summary.csv"
 JSON_OUT="data/static/k8s_live_misconfig.json"
 
 echo "target,run,duration_seconds,peak_memory_mb,total_cpu_seconds" > "$RAW_CSV"
@@ -116,19 +115,4 @@ EOF
     "$RUN" "$ITERATIONS" "$TARGET_NS" "$DURATION" "$PEAK_MEM" "$TOTAL_CPU"
 done
 
-awk -F',' '
-NR == 1 { next }
-{
-  n++; dur_s += $3; dur_sq += ($3*$3); mem_s += $4; mem_sq += ($4*$4); cpu_s += $5; cpu_sq += ($5*$5)
-}
-END {
-  dm = dur_s/n; mm = mem_s/n; cm = cpu_s/n
-  dsd = (n>1 && (dur_sq - dur_s^2/n)>0) ? sqrt((dur_sq - dur_s^2/n)/(n-1)) : 0
-  msd = (n>1 && (mem_sq - mem_s^2/n)>0) ? sqrt((mem_sq - mem_s^2/n)/(n-1)) : 0
-  csd = (n>1 && (cpu_sq - cpu_s^2/n)>0) ? sqrt((cpu_sq - cpu_s^2/n)/(n-1)) : 0
-  print "target,runs,duration_mean_s,duration_sd_s,peak_mem_mean_mb,peak_mem_sd_mb,cpu_mean_s,cpu_sd_s"
-  printf "k8s-namespace:%s,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f\n", "'"$TARGET_NS"'", n, dm, dsd, mm, msd, cm, csd
-}
-' "$RAW_CSV" > "$AGG_CSV"
-
-echo "[✓] Done. Summary saved to ${AGG_CSV} and JSON report to ${JSON_OUT}"
+echo "[✓] Done. Cgroup metrics saved to ${RAW_CSV} and JSON report to ${JSON_OUT}"
