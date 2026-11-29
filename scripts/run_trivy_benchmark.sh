@@ -39,7 +39,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: cache-init
-          image: aquasec/trivy:latest
+          image: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -81,7 +81,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: cache-init
-          image: aquasec/trivy:latest
+          image: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -157,7 +157,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: trivy-scanner
-          image: aquasec/trivy:latest
+          image: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           env:
