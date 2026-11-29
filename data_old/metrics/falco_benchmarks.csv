@@ -1,2 +1,0 @@
-phase,duration_sec,cpu_core_sec,avg_cpu_cores,peak_memory_mb,avg_events_per_sec,ebpf_drops
-full_capture,574.0,67.042,0.1168,129.0,5140.8,0

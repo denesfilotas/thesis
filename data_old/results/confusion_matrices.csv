@@ -1,7 +1,0 @@
-scope,TP,FP,TN,FN,Precision,Recall,Specificity,F1_Score
-Trivy Strict (Static Domain S01-S10 + S16-S20),7,0,5,3,100.0,70.0,100.0,0.824
-Falco Strict (Runtime Domain S11-S15 + S16-S20),2,0,5,3,100.0,40.0,100.0,0.571
-Trivy Strict Alone (Full 20-Scenario Lifecycle),7,0,5,8,100.0,46.7,100.0,0.636
-Falco Strict Alone (Full 20-Scenario Lifecycle),2,0,5,13,100.0,13.3,100.0,0.235
-Hybrid Strict Trivy+Falco (Full 20-Scenario),9,0,5,6,100.0,60.0,100.0,0.75
-Hybrid Coarse Workload-Gate (Full 20-Scenario),15,2,3,0,88.2,100.0,60.0,0.938

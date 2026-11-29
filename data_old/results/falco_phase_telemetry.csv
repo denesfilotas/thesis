@@ -1,5 +1,0 @@
-phase,duration_sec,cgroup_cpu_core_sec,cgroup_avg_cores,cgroup_peak_mem_mb,falco_rss_peak_mb,peak_syscall_eps,ebpf_drops_delta,peak_drop_perc
-idle_baseline,30.67,0.558,0.0182,111.54,135.6,7836.7,0,0.0
-runtime_attacks,24.46,0.4532,0.0185,111.54,129.7,8608.0,0,0.0
-benign_controls,22.37,0.4997,0.0223,111.54,130.1,10069.1,0,0.0
-stress_ng_load,46.87,12.7576,0.2722,76.29,129.1,2101536.5,29818134,89.04

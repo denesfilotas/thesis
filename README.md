@@ -5,7 +5,7 @@ Experimental testbed, benchmarking scripts, evaluation pipeline, and figure gene
 ## Repository Structure
 
 ```text
-├── manifests/                  # Kubernetes manifests for Falco and S01-S20 target workloads
+├── manifests/                  # Kubernetes manifests for Trivy, Falco, and S01-S20 target workloads
 ├── scripts/
 │   ├── run_trivy_benchmark.sh  # Cold/warm Trivy image scan benchmarks (cgroup v2 telemetry)
 │   ├── run_trivy_k8s_job.sh    # Live Kubernetes cluster misconfiguration audit benchmarks
@@ -46,6 +46,7 @@ Trivy and Falco images are pinned to SHA256 digests in the manifests. Target ima
 * **Cluster & Runtime:** Minikube (`v1.39.0`) with `containerd` (`discard_unpacked_layers = false`) and Linux `cgroups v2`
 * **Security Tools:** Trivy (`v0.76.2`) and Falco (`v0.45.1`, `modern_bpf` driver)
 * **Python (`3.10+`):** `numpy`, `matplotlib`
+* Bash environment with the `jq` command present. Tested with `git bash` on Windows.
 
 ## Reproducing the Evaluation & Figures
 
