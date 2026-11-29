@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """
 Generates final vector PDF & 300-DPI PNG figures for LaTeX thesis from data/results/.
-Sized specifically for A4 with 3.5 cm inner + 2.5 cm outer margins (\textwidth = 15.0 cm / 5.91 in).
 """
 
 import csv
-import json
 import os
-from datetime import datetime
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 import numpy as np
@@ -58,7 +55,7 @@ def save_fig(fig, basename):
     print(f"[✓] Exported {pdf_path} (+ PNG)")
 
 
-def place_centered_title(fig, ax, text, pad=0.010):
+def place_centered_title(fig, ax, text, pad=0.012):
     """Places a title centered at x=0.5 of the entire figure canvas above `ax`."""
     y_top = ax.get_position().y1
     fig.text(
@@ -80,8 +77,44 @@ def short_label(name: str) -> str:
 
 
 # ==============================================================================
-# FIGURE 1: Trivy Cold vs. Warm & K8s Audit Duration & Peak RAM (Stacked 2x1)
+# FIGURE 1: Trivy Cold vs. Warm & K8s Audit Duration & Peak RAM (1x2 Bars)
+#           + Supplementary Standalone CPU Chart (fig1c_trivy_cpu)
 # ==============================================================================
+def _render_single_trivy_barh(rows, cold_col, cold_sd_col, warm_col, warm_sd_col, xlabel, title, basename):
+    labels = [short_label(r["image"]) for r in rows]
+    y = np.arange(len(labels))
+    h = 0.38
+
+    cold_val = [float(r[cold_col]) if int(r["cold_n"]) > 0 else np.nan for r in rows]
+    cold_err = [float(r[cold_sd_col]) if int(r["cold_n"]) > 0 else 0.0 for r in rows]
+    warm_val = [float(r[warm_col]) for r in rows]
+    warm_err = [float(r[warm_sd_col]) for r in rows]
+
+    fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN, 4.4))
+    ax.barh(
+        y + h / 2, cold_val, height=h, xerr=cold_err, capsize=2.8,
+        color=C_BLUE, edgecolor="black", linewidth=0.6, label="Cold Image Cache (N=5)"
+    )
+    ax.barh(
+        y - h / 2, warm_val, height=h, xerr=warm_err, capsize=2.8,
+        color=C_ORANGE, edgecolor="black", linewidth=0.6, label="Warm Image / K8s API Audit (N=5)"
+    )
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels)
+    ax.set_xlabel(xlabel)
+    ax.set_title(" ")
+
+    handles, leg_labels = ax.get_legend_handles_labels()
+    fig.legend(
+        handles, leg_labels, loc="lower center", ncol=2, frameon=True,
+        bbox_to_anchor=(0.5, 0.0)
+    )
+    fig.tight_layout()
+    fig.subplots_adjust(bottom=0.20)
+    place_centered_title(fig, ax, title)
+    save_fig(fig, basename)
+
+
 def plot_trivy_benchmarks(csv_path="data/results/trivy_performance_summary.csv"):
     with open(csv_path, "r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -107,98 +140,67 @@ def plot_trivy_benchmarks(csv_path="data/results/trivy_performance_summary.csv")
     warm_mem = [float(r["warm_mem_mean_mb"]) for r in rows]
     warm_mem_sd = [float(r["warm_mem_sd_mb"]) for r in rows]
 
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(TEXTWIDTH_IN, 8.3))
+    # Primary thesis Figure 1: 1x2 side-by-side (Duration & Peak RAM)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(TEXTWIDTH_IN, 4.6), sharey=True)
 
     ax1.barh(
-        y + h / 2, cold_dur, height=h, xerr=cold_dur_sd, capsize=2.8,
-        color=C_BLUE, edgecolor="black", linewidth=0.6, label="Cold Image Cache (N=5)"
+        y + h / 2, cold_dur, height=h, xerr=cold_dur_sd, capsize=2.4,
+        color=C_BLUE, edgecolor="black", linewidth=0.55, label="Cold Image Cache (N=5)"
     )
     ax1.barh(
-        y - h / 2, warm_dur, height=h, xerr=warm_dur_sd, capsize=2.8,
-        color=C_ORANGE, edgecolor="black", linewidth=0.6, label="Warm Image / K8s API Audit (N=5)"
+        y - h / 2, warm_dur, height=h, xerr=warm_dur_sd, capsize=2.4,
+        color=C_ORANGE, edgecolor="black", linewidth=0.55, label="Warm Image / K8s API Audit (N=5)"
     )
     ax1.set_yticks(y)
-    ax1.set_yticklabels(labels)
-    ax1.set_xlabel("Scan Duration (seconds)")
-    ax1.set_title(" ")  # Reserve vertical title headroom for tight_layout
+    ax1.set_yticklabels(labels, fontsize=8.8)
+    ax1.set_xlabel("Scan Duration (seconds)", fontsize=9.5)
+    ax1.set_title("(a) Wall-Clock Duration", fontsize=10.0)
+    ax1.set_xlim(left=0)
 
     ax2.barh(
-        y + h / 2, cold_mem, height=h, xerr=cold_mem_sd, capsize=2.8,
-        color=C_BLUE, edgecolor="black", linewidth=0.6, label="Cold Image Cache (N=5)"
+        y + h / 2, cold_mem, height=h, xerr=cold_mem_sd, capsize=2.4,
+        color=C_BLUE, edgecolor="black", linewidth=0.55, label="Cold Image Cache (N=5)"
     )
     ax2.barh(
-        y - h / 2, warm_mem, height=h, xerr=warm_mem_sd, capsize=2.8,
-        color=C_ORANGE, edgecolor="black", linewidth=0.6, label="Warm Image / K8s API Audit (N=5)"
+        y - h / 2, warm_mem, height=h, xerr=warm_mem_sd, capsize=2.4,
+        color=C_ORANGE, edgecolor="black", linewidth=0.55, label="Warm Image / K8s API Audit (N=5)"
     )
-    ax2.set_yticks(y)
-    ax2.set_yticklabels(labels)
-    ax2.set_xlabel("Cgroup Peak Memory (MB)")
-    ax2.set_title(" ")
+    ax2.set_xlabel("Cgroup Peak Memory (MB)", fontsize=9.5)
+    ax2.set_title("(b) Cgroup Peak RAM", fontsize=10.0)
+    ax2.set_xlim(left=0)
 
     handles, leg_labels = ax1.get_legend_handles_labels()
     fig.legend(
         handles, leg_labels, loc="lower center", ncol=2, frameon=True,
         bbox_to_anchor=(0.5, 0.0)
     )
-    fig.tight_layout(h_pad=1.6)
-    fig.subplots_adjust(bottom=0.10)
-
-    # Center titles over full A4 figure width rather than shifted axes box
-    place_centered_title(fig, ax1, "(a) Wall-Clock Execution Duration")
-    place_centered_title(fig, ax2, "(b) Kernel Cgroup Peak RAM (memory.peak)")
-
+    fig.tight_layout(w_pad=0.8)
+    fig.subplots_adjust(bottom=0.18)
     save_fig(fig, "fig1_trivy_cold_vs_warm")
+
+    # Supplementary standalone chart for remaining metric (CPU Time)
+    _render_single_trivy_barh(
+        rows,
+        cold_col="cold_cpu_mean_s", cold_sd_col="cold_cpu_sd_s",
+        warm_col="warm_cpu_mean_s", warm_sd_col="warm_cpu_sd_s",
+        xlabel="Total CPU Time (seconds)",
+        title="Trivy CPU Consumption (Cold vs. Warm)",
+        basename="fig1c_trivy_cpu",
+    )
 
 
 # ==============================================================================
 # FIGURE 2: Falco modern_bpf Syscall Saturation & Fixed RSS Under stress-ng
 # ==============================================================================
-def plot_falco_stress(
-    falco_log="data/dynamic/falco_alerts.json",
-    phases_csv="data/attacks/phase_timestamps.csv",
-):
-    stress_start = None
-    stress_dur = 46.6
-    with open(phases_csv, "r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            if row["phase"].strip() == "stress_ng_load":
-                stress_start = datetime.fromisoformat(row["start_utc"].replace("Z", "+00:00")).timestamp()
-                if row.get("end_utc"):
-                    stress_end = datetime.fromisoformat(row["end_utc"].replace("Z", "+00:00")).timestamp()
-                    stress_dur = max(1.0, stress_end - stress_start)
+def plot_falco_stress(csv_path="data/results/falco_stress_timeseries.csv"):
+    with open(csv_path, "r", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
 
-    snapshots = []
-    with open(falco_log, "r", encoding="utf-8", errors="replace") as f:
-        for line in f:
-            line = line.strip()
-            if not line.startswith("{"):
-                continue
-            try:
-                obj = json.loads(line)
-                if obj.get("rule") == "Falco internal: metrics snapshot":
-                    ts = datetime.fromisoformat(obj["time"].replace("Z", "+00:00")).timestamp()
-                    fields = obj.get("output_fields", {})
-                    snapshots.append({
-                        "ts": ts,
-                        "eps_k": float(fields.get("scap.evts_rate_sec", 0.0)) / 1000.0,
-                        "drop_perc": float(fields.get("scap.n_drops_perc", 0.0)),
-                        "rss_mb": float(fields.get("falco.memory_rss_mb", 0.0)),
-                    })
-            except Exception:
-                continue
-
-    window = [
-        s for s in snapshots
-        if stress_start and (stress_start - 12) <= s["ts"] <= (stress_start + stress_dur + 10)
-    ]
-    if len(window) < 3:
-        window = snapshots[-30:]
-
-    t0 = window[0]["ts"]
-    t_rel = [s["ts"] - t0 for s in window]
-    eps_k = [s["eps_k"] for s in window]
-    drops = [s["drop_perc"] for s in window]
-    rss = [s["rss_mb"] for s in window]
+    t_rel = [float(r["t_rel_s"]) for r in rows]
+    eps_k = [float(r["eps_k"]) for r in rows]
+    drops = [float(r["drop_perc"]) for r in rows]
+    rss = [float(r["rss_mb"]) for r in rows]
+    stress_t = [float(r["t_rel_s"]) for r in rows if int(r["in_stress_window"]) == 1]
 
     fig, (ax_top, ax_bot) = plt.subplots(
         2, 1, figsize=(TEXTWIDTH_IN, 4.9), sharex=True, gridspec_kw={"height_ratios": [2.1, 1]}
@@ -223,15 +225,14 @@ def plot_falco_stress(
     ax_top_r.tick_params(axis="y", labelcolor=C_ORANGE)
     ax_top_r.set_ylim(-5, 105)
 
-    if stress_start and (t0 <= stress_start <= window[-1]["ts"]):
-        s_rel = stress_start - t0
-        ax_top.axvspan(s_rel, min(s_rel + stress_dur, t_rel[-1]), color=C_ORANGE, alpha=0.10)
-        ax_bot.axvspan(s_rel, min(s_rel + stress_dur, t_rel[-1]), color=C_ORANGE, alpha=0.10)
+    if stress_t:
+        ax_top.axvspan(min(stress_t), max(stress_t), color=C_ORANGE, alpha=0.10)
+        ax_bot.axvspan(min(stress_t), max(stress_t), color=C_ORANGE, alpha=0.10)
 
     l3 = ax_bot.plot(t_rel, rss, color=C_TEAL, linewidth=1.9, label="Userspace VmRSS (MB)")
     ax_bot.set_ylabel("VmRSS (MB)")
     ax_bot.set_xlabel("Elapsed Time (seconds)")
-    ax_bot.set_ylim(100, max(rss) * 1.18 if rss else 270)
+    ax_bot.set_ylim(100, max(rss) * 1.18)
 
     lines = l1 + l2 + l3
     fig.legend(
@@ -248,47 +249,21 @@ def plot_falco_stress(
 # ==============================================================================
 # FIGURE 3: Falco Cgroup v2 CPU & Memory Footprint Across Operational Phases
 # ==============================================================================
-def plot_falco_phases(
-    csv_path="data/results/falco_phase_telemetry.csv",
-    phases_csv="data/attacks/phase_timestamps.csv",
-):
+def plot_falco_phases(csv_path="data/results/falco_phase_telemetry.csv"):
     with open(csv_path, "r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
 
-    ts_durations = {}
-    if os.path.exists(phases_csv):
-        with open(phases_csv, "r", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                if r.get("start_utc") and r.get("end_utc"):
-                    t0 = datetime.fromisoformat(r["start_utc"].replace("Z", "+00:00")).timestamp()
-                    t1 = datetime.fromisoformat(r["end_utc"].replace("Z", "+00:00")).timestamp()
-                    ts_durations[r["phase"].strip()] = max(0.0, t1 - t0)
+    phase_titles = {
+        "idle_baseline": lambda d: f"Idle\n({d:.0f}s)",
+        "runtime_attacks": lambda _: "Attacks\n(S11-15)",
+        "benign_controls": lambda _: "Control\n(S16-20)",
+        "stress_ng_load": lambda d: f"Flood\n({d:.0f}s)",
+    }
 
-    def get_duration(r):
-        for k, v in r.items():
-            if "dur" in k.lower() and v:
-                try:
-                    val = float(v)
-                    if val > 0:
-                        return val
-                except ValueError:
-                    pass
-        return ts_durations.get(r["phase"].strip(), 0.0)
-
-    def format_phase_label(r):
-        phase = r["phase"].strip()
-        dur = get_duration(r)
-        if phase == "idle_baseline":
-            return f"Idle\n({dur:.0f}s)"
-        if phase == "runtime_attacks":
-            return "Attacks\n(S11–15)"
-        if phase == "benign_controls":
-            return "Benign\n(S16–20)"
-        if phase == "stress_ng_load":
-            return f"Flood\n({dur:.0f}s)"
-        return phase
-
-    names = [format_phase_label(r) for r in rows]
+    names = [
+        phase_titles[r["phase"].strip()](float(r["duration_sec"]))
+        for r in rows
+    ]
     avg_cores = [float(r["cgroup_avg_cores"]) for r in rows]
     rss_mem = [float(r["falco_rss_peak_mb"]) for r in rows]
     cg_mem = [float(r["cgroup_peak_mem_mb"]) for r in rows]
@@ -403,142 +378,155 @@ def plot_detection_efficacy(csv_path="data/results/confusion_matrices.csv"):
 
 
 # ==============================================================================
-# FIGURE 5: Image Complexity vs. Scan Duration & Cgroup Peak RAM (Stacked 2x1)
+# FIGURE 5: Image Complexity vs. Cgroup Peak RAM (Primary Thesis Figure)
+#           + Supplementary Standalone Duration & CPU Charts (fig5a, fig5c)
 # ==============================================================================
-def plot_complexity_scaling(csv_path="data/results/trivy_performance_summary.csv"):
-    complexity = {
-        "registry.k8s.io/pause:3.10": (1, 0.30, 0),
-        "busybox:1.37": (1, 2.11, 0),
-        "alpine:3.23": (1, 3.67, 1),
-        "curlimages/curl:8.11.1": (3, 9.11, 1),
-        "redis:7.4-alpine": (7, 15.65, 1),
-        "nginxinc/nginx-unprivileged:1.29-alpine": (9, 22.01, 1),
-        "ubuntu:18.04": (1, 24.50, 1),
-        "ubuntu:jammy-20260509": (1, 28.36, 1),
-        "node:20.18-alpine": (4, 45.32, 2),
-        "madhuakula/k8s-goat-build-code:latest": (5, 84.75, 3),
-        "ghcr.io/christophetd/log4shell-vulnerable-app:latest": (5, 85.41, 2),
-        "docker:27.5-dind": (16, 130.57, 1),
-    }
-
-    with open(csv_path, "r", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if int(r["cold_n"]) > 0 and r["image"] in complexity]
-
-    labels = [short_label(r["image"]) for r in rows]
-    layers = np.array([complexity[r["image"]][0] for r in rows])
-    comp_mb = np.array([complexity[r["image"]][1] for r in rows])
-    targets = np.array([complexity[r["image"]][2] for r in rows])
-
-    cold_dur = np.array([float(r["cold_dur_mean_s"]) for r in rows])
-    cold_dur_sd = np.array([float(r["cold_dur_sd_s"]) for r in rows])
-    warm_dur = np.array([float(r["warm_dur_mean_s"]) for r in rows])
-    warm_dur_sd = np.array([float(r["warm_dur_sd_s"]) for r in rows])
-
-    cold_mem = np.array([float(r["cold_mem_mean_mb"]) for r in rows])
-    cold_mem_sd = np.array([float(r["cold_mem_sd_mb"]) for r in rows])
-    warm_mem = np.array([float(r["warm_mem_mean_mb"]) for r in rows])
-    warm_mem_sd = np.array([float(r["warm_mem_sd_mb"]) for r in rows])
-
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(TEXTWIDTH_IN, 8.2), sharex=True)
-    x_grid = np.linspace(0, 138, 200)
-    os_mask = targets <= 1
-    multi_mask = targets >= 2
+def _render_complexity_scatter(
+    img_size_mb, layers, os_mask, multi_mask, labels,
+    y_c, sd_c, y_w, sd_w, cold_fit, warm_fit, ylabel, title, basename
+):
+    fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN, 4.5))
+    xmax = float(np.max(img_size_mb))
+    ymax = float(max(np.max(y_c + sd_c), np.max(y_w + sd_w)))
+    x_grid = np.linspace(0, xmax * 1.05, 200)
     sizes = 38 + layers * 8.0
 
-    def render_panel(ax, y_c, sd_c, y_w, sd_w, ylabel, ylim, callouts):
-        mc, bc = np.polyfit(comp_mb, y_c, 1)
-        r2_c = np.corrcoef(comp_mb, y_c)[0, 1] ** 2
-        mw, bw = np.polyfit(comp_mb, y_w, 1)
-        r2_w = np.corrcoef(comp_mb, y_w)[0, 1] ** 2
+    mc, bc, r2_c = cold_fit
+    mw, bw, r2_w = warm_fit
 
-        ax.plot(
-            x_grid, mc * x_grid + bc, "--", color=C_BLUE, alpha=0.7, lw=1.5,
-            label=f"Cold Linear Fit ($R^2={r2_c:.2f}$)"
-        )
-        ax.plot(
-            x_grid, mw * x_grid + bw, ":", color=C_ORANGE, alpha=0.8, lw=1.5,
-            label=f"Warm Linear Fit ($R^2={r2_w:.2f}$)"
-        )
-
-        ax.errorbar(comp_mb, y_c, yerr=sd_c, fmt="none", ecolor=C_BLUE, elinewidth=1.1, capsize=2.8, alpha=0.85)
-        ax.errorbar(comp_mb, y_w, yerr=sd_w, fmt="none", ecolor=C_ORANGE, elinewidth=1.1, capsize=2.8, alpha=0.85)
-
-        ax.scatter(
-            comp_mb[os_mask], y_c[os_mask], s=sizes[os_mask], c=C_BLUE, marker="o",
-            edgecolors="black", linewidths=0.7, zorder=4, label="Cold Cache (OS / Minimal)"
-        )
-        ax.scatter(
-            comp_mb[multi_mask], y_c[multi_mask], s=sizes[multi_mask], c=C_BLUE, marker="D",
-            edgecolors="black", linewidths=0.8, zorder=5, label="Cold Cache (Multi-Ecosystem)"
-        )
-        ax.scatter(
-            comp_mb[os_mask], y_w[os_mask], s=sizes[os_mask], c=C_ORANGE, marker="o",
-            edgecolors="black", linewidths=0.7, zorder=4, label="Warm Cache (OS / Minimal)"
-        )
-        ax.scatter(
-            comp_mb[multi_mask], y_w[multi_mask], s=sizes[multi_mask], c=C_ORANGE, marker="D",
-            edgecolors="black", linewidths=0.8, zorder=5, label="Warm Cache (Multi-Ecosystem)"
-        )
-
-        for img_name, dx, dy, ha in callouts:
-            idx = next(i for i, r in enumerate(rows) if r["image"] == img_name)
-            ax.annotate(
-                f"{labels[idx]} ({layers[idx]}L)",
-                xy=(comp_mb[idx], y_c[idx]),
-                xytext=(comp_mb[idx] + dx, y_c[idx] + dy),
-                ha=ha, fontsize=8.5,
-                arrowprops=dict(arrowstyle="-", color="#555555", lw=0.75, shrinkA=0, shrinkB=3),
-            )
-
-        ax.set_ylabel(ylabel)
-        ax.set_title(" ")
-        ax.set_xlim(-5, 142)
-        ax.set_ylim(*ylim)
-
-    render_panel(
-        ax1, cold_dur, cold_dur_sd, warm_dur, warm_dur_sd,
-        ylabel="Mean Scan Duration (seconds)",
-        ylim=(0.2, 4.25),
-        callouts=[
-            ("redis:7.4-alpine", 4.5, 0.35, "left"),
-            ("node:20.18-alpine", 4.5, 0.25, "left"),
-            ("madhuakula/k8s-goat-build-code:latest", -5.0, -0.45, "right"),
-            ("ghcr.io/christophetd/log4shell-vulnerable-app:latest", -4.5, 0.35, "right"),
-            ("docker:27.5-dind", -5.5, -0.35, "right"),
-        ],
+    ax.plot(
+        x_grid, mc * x_grid + bc, "--", color=C_BLUE, alpha=0.7, lw=1.5,
+        label=f"Cold Linear Fit ($R^2={r2_c:.2f}$)"
+    )
+    ax.plot(
+        x_grid, mw * x_grid + bw, ":", color=C_ORANGE, alpha=0.8, lw=1.5,
+        label=f"Warm Linear Fit ($R^2={r2_w:.2f}$)"
     )
 
-    render_panel(
-        ax2, cold_mem, cold_mem_sd, warm_mem, warm_mem_sd,
-        ylabel="Cgroup Peak Memory (MB)",
-        ylim=(60, 890),
-        callouts=[
-            ("redis:7.4-alpine", 4.5, 65.0, "left"),
-            ("node:20.18-alpine", -4.5, 80.0, "right"),
-            ("madhuakula/k8s-goat-build-code:latest", 3.5, -95.0, "left"),
-            ("ghcr.io/christophetd/log4shell-vulnerable-app:latest", -4.5, 75.0, "right"),
-            ("docker:27.5-dind", -5.5, -55.0, "right"),
-        ],
+    ax.errorbar(img_size_mb, y_c, yerr=sd_c, fmt="none", ecolor=C_BLUE, elinewidth=1.1, capsize=2.8, alpha=0.85)
+    ax.errorbar(img_size_mb, y_w, yerr=sd_w, fmt="none", ecolor=C_ORANGE, elinewidth=1.1, capsize=2.8, alpha=0.85)
+
+    ax.scatter(
+        img_size_mb[os_mask], y_c[os_mask], s=sizes[os_mask], c=C_BLUE, marker="o",
+        edgecolors="black", linewidths=0.7, zorder=4, label="Cold Cache (OS / Minimal)"
+    )
+    ax.scatter(
+        img_size_mb[multi_mask], y_c[multi_mask], s=sizes[multi_mask], c=C_BLUE, marker="D",
+        edgecolors="black", linewidths=0.8, zorder=5, label="Cold Cache (Multi-Ecosystem)"
+    )
+    ax.scatter(
+        img_size_mb[os_mask], y_w[os_mask], s=sizes[os_mask], c=C_ORANGE, marker="o",
+        edgecolors="black", linewidths=0.7, zorder=4, label="Warm Cache (OS / Minimal)"
+    )
+    ax.scatter(
+        img_size_mb[multi_mask], y_w[multi_mask], s=sizes[multi_mask], c=C_ORANGE, marker="D",
+        edgecolors="black", linewidths=0.8, zorder=5, label="Warm Cache (Multi-Ecosystem)"
     )
 
-    ax2.set_xlabel("Compressed Image Size (MB)")
+    notable_indices = sorted(
+        set(np.argsort(y_c)[-4:].tolist() + np.where(multi_mask)[0].tolist()),
+        key=lambda i: img_size_mb[i],
+    )
+    for rank, idx in enumerate(notable_indices):
+        place_left = img_size_mb[idx] > xmax * 0.55
+        dx = -xmax * 0.04 if place_left else xmax * 0.04
+        dy = (ymax * 0.07) if (rank % 2 == 0) else (-ymax * 0.08)
+        ha = "right" if place_left else "left"
+        ax.annotate(
+            f"{labels[idx]} ({layers[idx]}L)",
+            xy=(img_size_mb[idx], y_c[idx]),
+            xytext=(img_size_mb[idx] + dx, max(ymax * 0.04, y_c[idx] + dy)),
+            ha=ha, fontsize=8.2,
+            arrowprops=dict(arrowstyle="-", color="#555555", lw=0.75, shrinkA=0, shrinkB=3),
+        )
 
-    handles, leg_labels = ax1.get_legend_handles_labels()
+    ax.set_xlabel("Unpacked Image Size (MB)")
+    ax.set_ylabel(ylabel)
+    ax.set_title(" ")
+    ax.set_xlim(-xmax * 0.04, xmax * 1.08)
+    ax.set_ylim(0, ymax * 1.18)
+
+    handles, leg_labels = ax.get_legend_handles_labels()
     fig.legend(
         handles, leg_labels, loc="lower center", ncol=2, frameon=True,
         bbox_to_anchor=(0.5, 0.0)
     )
-    fig.tight_layout(h_pad=1.4)
-    fig.subplots_adjust(bottom=0.16)
+    fig.tight_layout()
+    fig.subplots_adjust(bottom=0.28)
+    place_centered_title(fig, ax, title)
+    save_fig(fig, basename)
 
-    place_centered_title(fig, ax1, "(a) Compressed Image Size vs. Scan Duration")
-    place_centered_title(fig, ax2, "(b) Compressed Image Size vs. Cgroup Peak RAM")
 
-    save_fig(fig, "fig5_complexity_scaling")
+def plot_complexity_scaling(
+    csv_path="data/results/trivy_performance_summary.csv",
+    fits_csv="data/results/trivy_complexity_fits.csv",
+):
+    with open(csv_path, "r", encoding="utf-8") as f:
+        rows = [
+            r for r in csv.DictReader(f)
+            if int(r["cold_n"]) > 0 and float(r["unpacked_mb"]) > 0
+        ]
+
+    fits = {}
+    with open(fits_csv, "r", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            fits[(r["metric"], r["mode"])] = (
+                float(r["slope"]),
+                float(r["intercept"]),
+                float(r["r2"]),
+            )
+
+    labels = [short_label(r["image"]) for r in rows]
+    layers = np.array([int(r["layers"]) for r in rows])
+    img_size_mb = np.array([float(r["unpacked_mb"]) for r in rows])
+    ecosystems = np.array([int(r["ecosystems"]) for r in rows])
+    os_mask = ecosystems <= 1
+    multi_mask = ecosystems >= 2
+
+    # Primary thesis Figure 5: Cgroup Peak RAM vs. Unpacked Image Size
+    _render_complexity_scatter(
+        img_size_mb, layers, os_mask, multi_mask, labels,
+        y_c=np.array([float(r["cold_mem_mean_mb"]) for r in rows]),
+        sd_c=np.array([float(r["cold_mem_sd_mb"]) for r in rows]),
+        y_w=np.array([float(r["warm_mem_mean_mb"]) for r in rows]),
+        sd_w=np.array([float(r["warm_mem_sd_mb"]) for r in rows]),
+        cold_fit=fits[("memory_mb", "cold")],
+        warm_fit=fits[("memory_mb", "warm")],
+        ylabel="Cgroup Peak Memory (MB)",
+        title="Unpacked Image Size vs. Cgroup Peak RAM",
+        basename="fig5_complexity_scaling",
+    )
+
+    # Supplementary standalone charts for remaining metrics (Duration & CPU Time)
+    _render_complexity_scatter(
+        img_size_mb, layers, os_mask, multi_mask, labels,
+        y_c=np.array([float(r["cold_dur_mean_s"]) for r in rows]),
+        sd_c=np.array([float(r["cold_dur_sd_s"]) for r in rows]),
+        y_w=np.array([float(r["warm_dur_mean_s"]) for r in rows]),
+        sd_w=np.array([float(r["warm_dur_sd_s"]) for r in rows]),
+        cold_fit=fits[("duration_s", "cold")],
+        warm_fit=fits[("duration_s", "warm")],
+        ylabel="Mean Scan Duration (seconds)",
+        title="Unpacked Image Size vs. Scan Duration",
+        basename="fig5a_complexity_duration",
+    )
+
+    _render_complexity_scatter(
+        img_size_mb, layers, os_mask, multi_mask, labels,
+        y_c=np.array([float(r["cold_cpu_mean_s"]) for r in rows]),
+        sd_c=np.array([float(r["cold_cpu_sd_s"]) for r in rows]),
+        y_w=np.array([float(r["warm_cpu_mean_s"]) for r in rows]),
+        sd_w=np.array([float(r["warm_cpu_sd_s"]) for r in rows]),
+        cold_fit=fits[("cpu_s", "cold")],
+        warm_fit=fits[("cpu_s", "warm")],
+        ylabel="Total CPU Time (seconds)",
+        title="Unpacked Image Size vs. CPU Consumption",
+        basename="fig5c_complexity_cpu",
+    )
 
 
 # ==============================================================================
-# FIGURE 6: Proposed Integrated Defense-in-Depth Container Security Framework
+# FIGURE 6: Defense-in-Depth Guidelines for Combining Static and Dynamic Security Controls Across the Container Lifecycle
 # ==============================================================================
 def plot_integrated_framework():
     fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN, 5.6))
@@ -548,7 +536,7 @@ def plot_integrated_framework():
 
     ax.text(
         50, 61.6,
-        "Proposed Integrated Defense-in-Depth Container Security Framework",
+        "Guidelines for Combining Static and Dynamic Security Measures",
         ha="center", va="center", fontsize=10.5, fontweight="bold", color="#111111",
     )
 

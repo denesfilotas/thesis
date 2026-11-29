@@ -12,6 +12,7 @@ import os
 import statistics
 from collections import defaultdict
 from datetime import datetime
+import numpy as np
 
 RESULTS_DIR = "data/results"
 os.makedirs(RESULTS_DIR, exist_ok=True)
@@ -38,11 +39,13 @@ def safe_name(image: str) -> str:
         out.append("-" if ch in "/.:@" else ch)
     return "".join(out)[:46]
 
+
 def short_image_name(image: str) -> str:
     for prefix in ("docker.io/library/", "docker.io/"):
         if image.startswith(prefix):
             return image[len(prefix):]
     return image
+
 
 def normalize_ksv_id(raw_id: str) -> str:
     # Normalizes "AVD-KSV-0017" or "KSV017" -> "KSV-0017"
@@ -58,7 +61,9 @@ def normalize_ksv_id(raw_id: str) -> str:
 def evaluate_trivy_performance(
     img_csv="data/metrics/trivy_benchmarks.csv",
     k8s_csv="data/metrics/trivy_k8s_benchmarks.csv",
+    image_metadata=None,
 ):
+    image_metadata = image_metadata or {}
     grouped = defaultdict(lambda: {"dur": [], "mem": [], "cpu": []})
 
     if os.path.exists(img_csv):
@@ -91,6 +96,7 @@ def evaluate_trivy_performance(
             kc_m, kc_s = mean_sd(k["cpu"])
             summary_rows.append({
                 "image": tgt,
+                "layers": 0, "unpacked_mb": 0.0, "ecosystems": 0,
                 "cold_n": 0, "cold_dur_mean_s": 0.0, "cold_dur_sd_s": 0.0,
                 "cold_mem_mean_mb": 0.0, "cold_mem_sd_mb": 0.0,
                 "cold_cpu_mean_s": 0.0, "cold_cpu_sd_s": 0.0,
@@ -109,9 +115,13 @@ def evaluate_trivy_performance(
         wd_m, wd_s = mean_sd(w["dur"])
         wm_m, wm_s = mean_sd(w["mem"])
         wc_m, wc_s = mean_sd(w["cpu"])
+        meta = image_metadata.get(tgt) or image_metadata.get(safe_name(tgt)) or {}
 
         summary_rows.append({
             "image": tgt,
+            "layers": meta.get("layers", 0),
+            "unpacked_mb": round(meta.get("unpacked_mb", 0.0), 2),
+            "ecosystems": meta.get("ecosystems", 0),
             "cold_n": len(c["dur"]),
             "cold_dur_mean_s": round(cd_m, 2), "cold_dur_sd_s": round(cd_s, 2),
             "cold_mem_mean_mb": round(cm_m, 2), "cold_mem_sd_mb": round(cm_s, 2),
@@ -128,6 +138,36 @@ def evaluate_trivy_performance(
             writer = csv.DictWriter(f, fieldnames=list(summary_rows[0].keys()))
             writer.writeheader()
             writer.writerows(summary_rows)
+
+    # Compute OLS linear regression fits via NumPy (Unpacked MB vs. Duration, RAM, CPU)
+    img_rows = [r for r in summary_rows if r["cold_n"] > 0 and r["unpacked_mb"] > 0]
+    if len(img_rows) >= 2:
+        xs = np.array([r["unpacked_mb"] for r in img_rows], dtype=float)
+        fit_specs = [
+            ("duration_s", "cold", np.array([r["cold_dur_mean_s"] for r in img_rows], dtype=float)),
+            ("duration_s", "warm", np.array([r["warm_dur_mean_s"] for r in img_rows], dtype=float)),
+            ("memory_mb", "cold", np.array([r["cold_mem_mean_mb"] for r in img_rows], dtype=float)),
+            ("memory_mb", "warm", np.array([r["warm_mem_mean_mb"] for r in img_rows], dtype=float)),
+            ("cpu_s", "cold", np.array([r["cold_cpu_mean_s"] for r in img_rows], dtype=float)),
+            ("cpu_s", "warm", np.array([r["warm_cpu_mean_s"] for r in img_rows], dtype=float)),
+        ]
+        fit_rows = []
+        for metric, mode, ys in fit_specs:
+            slope, intercept = np.polyfit(xs, ys, 1)
+            r2 = float(np.corrcoef(xs, ys)[0, 1] ** 2)
+            fit_rows.append({
+                "metric": metric,
+                "mode": mode,
+                "slope": round(float(slope), 6),
+                "intercept": round(float(intercept), 4),
+                "r2": round(r2, 4),
+            })
+        fits_path = os.path.join(RESULTS_DIR, "trivy_complexity_fits.csv")
+        with open(fits_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(fit_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(fit_rows)
+
     return summary_rows
 
 
@@ -136,6 +176,8 @@ def evaluate_trivy_performance(
 # ==============================================================================
 def evaluate_trivy_findings(static_dir="data/static"):
     image_findings = {}
+    image_metadata = {}
+    complexity_rows = []
     k8s_misconfigs_by_resource = defaultdict(list)
 
     for path in sorted(glob.glob(os.path.join(static_dir, "*.json"))):
@@ -166,6 +208,38 @@ def evaluate_trivy_findings(static_dir="data/static"):
             continue
 
         artifact = data.get("ArtifactName", fname.replace(".json", ""))
+        meta = data.get("Metadata", {})
+        diff_ids = (
+            meta.get("DiffIDs")
+            or meta.get("ImageConfig", {}).get("rootfs", {}).get("diff_ids")
+            or []
+        )
+        results = data.get("Results") or []
+        ecosystems_list = sorted({
+            r.get("Type", "")
+            for r in results
+            if r.get("Type")
+        })
+        unpacked_mb = float(meta.get("Size", 0)) / (1024.0 * 1024.0)
+        layer_count = max(1, len(diff_ids))
+        short_art = short_image_name(artifact)
+        registry = artifact.split("/")[0] if "/" in artifact else "docker.io"
+
+        complexity_rows.append({
+            "image": short_art,
+            "registry": registry,
+            "layers": layer_count,
+            "unpacked_mb": round(unpacked_mb, 2),
+            "trivy_scan_targets": len(results),
+            "ecosystems": "+".join(ecosystems_list) or "none",
+        })
+
+        meta_record = {
+            "layers": layer_count,
+            "unpacked_mb": unpacked_mb,
+            "ecosystems": len(ecosystems_list),
+        }
+
         record = {
             "CRITICAL": 0,
             "HIGH": 0,
@@ -175,7 +249,7 @@ def evaluate_trivy_findings(static_dir="data/static"):
             "cve_ids": set(),
             "os_cve_count": 0,
         }
-        for res in data.get("Results", []):
+        for res in results:
             res_class = res.get("Class", "")
             for v in res.get("Vulnerabilities") or []:
                 sev = v.get("Severity", "UNKNOWN").upper()
@@ -188,13 +262,19 @@ def evaluate_trivy_findings(static_dir="data/static"):
                     record["os_cve_count"] += 1
             record["SECRETS"] += len(res.get("Secrets") or [])
 
-        short_art = short_image_name(artifact)
-        image_findings[artifact] = record
-        image_findings[safe_name(artifact)] = record
-        image_findings[short_art] = record
-        image_findings[safe_name(short_art)] = record
+        for key in (artifact, safe_name(artifact), short_art, safe_name(short_art)):
+            image_findings[key] = record
+            image_metadata[key] = meta_record
 
-    return image_findings, k8s_misconfigs_by_resource
+    if complexity_rows:
+        complexity_rows.sort(key=lambda r: (r["unpacked_mb"], r["layers"], r["image"]))
+        comp_path = os.path.join(RESULTS_DIR, "image_complexity_metrics.csv")
+        with open(comp_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(complexity_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(complexity_rows)
+
+    return image_findings, k8s_misconfigs_by_resource, image_metadata
 
 
 # ==============================================================================
@@ -285,6 +365,30 @@ def evaluate_falco_phases(
             writer = csv.DictWriter(f, fieldnames=list(phase_summary[0].keys()))
             writer.writeheader()
             writer.writerows(phase_summary)
+
+    # Export stress-ng time-series window for Figure 2
+    stress_win = next(((t0, t1) for p, t0, t1 in phase_windows if p == "stress_ng_load"), None)
+    if stress_win and snapshots:
+        s_start, s_end = stress_win
+        window = [s for s in snapshots if (s_start - 12.0) <= s["ts"] <= (s_end + 10.0)]
+        if len(window) < 3:
+            window = snapshots[-30:]
+        t_base = window[0]["ts"]
+        ts_rows = [
+            {
+                "t_rel_s": round(s["ts"] - t_base, 2),
+                "eps_k": round(s["eps"] / 1000.0, 3),
+                "drop_perc": round(s["drops_perc"], 2),
+                "rss_mb": round(s["rss_mb"], 2),
+                "in_stress_window": int(s_start <= s["ts"] <= s_end),
+            }
+            for s in window
+        ]
+        ts_path = os.path.join(RESULTS_DIR, "falco_stress_timeseries.csv")
+        with open(ts_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(ts_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(ts_rows)
 
     return phase_summary, alerts
 
@@ -400,11 +504,9 @@ def evaluate_detection_matrices(image_findings, k8s_misconfigs, falco_alerts):
         collateral_count = 0
 
         if check_type == "secret":
-            # Checks trivy image secrets (and manifest secret scanner if enabled)
             has_manifest_secret = "SECRET-MANIFEST" in found_ksv_ids
             trivy_strict = (secrets > 0) or has_manifest_secret
             matched_sig = f"Secrets={secrets}" if trivy_strict else "MISSED (Secrets=0)"
-            # Unrelated image CVEs on k8s-goat-build-code are collateral findings
             collateral_count = crit_high + len(high_crit_ksv)
 
         elif check_type == "os-cve":
@@ -427,18 +529,16 @@ def evaluate_detection_matrices(image_findings, k8s_misconfigs, falco_alerts):
             hit_ksv = sorted(exp_ids & found_ksv_ids)
             trivy_strict = len(hit_ksv) > 0
             matched_sig = ",".join(hit_ksv) if trivy_strict else "MISSED"
-            # Unrelated base-image CVEs (e.g., on docker:27.5-dind) or extra KSVs are collateral
             collateral_count = crit_high + max(0, len(high_crit_ksv) - len(hit_ksv))
 
         elif check_type == "runtime":
             trivy_strict = False
-            matched_sig = "N/A (Static)"
+            matched_sig = "N/A"
             collateral_count = crit_high + len(high_crit_ksv)
 
         else:  # control (S16-S20): False Positive only if manifest misconfig triggers
             trivy_strict = len(high_crit_ksv) > 0
             matched_sig = ",".join(m["id"] for m in high_crit_ksv) if trivy_strict else "CLEAN"
-            # Upstream base-image CVEs on benign Nginx/Redis controls are collateral noise
             collateral_count = crit_high
 
         # Coarse check (any HIGH/CRIT CVE, secret, or manifest finding)
@@ -512,8 +612,8 @@ def evaluate_detection_matrices(image_findings, k8s_misconfigs, falco_alerts):
     return matrix_rows, cm_rows
 
 def main():
-    trivy_perf = evaluate_trivy_performance()
-    img_findings, k8s_misconfigs = evaluate_trivy_findings()
+    img_findings, k8s_misconfigs, image_metadata = evaluate_trivy_findings()
+    trivy_perf = evaluate_trivy_performance(image_metadata=image_metadata)
     falco_phases, falco_alerts = evaluate_falco_phases()
     matrix_rows, cm_rows = evaluate_detection_matrices(img_findings, k8s_misconfigs, falco_alerts)
 

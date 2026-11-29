@@ -1,0 +1,7 @@
+metric,mode,slope,intercept,r2
+duration_s,cold,0.008316,0.708,0.9572
+duration_s,warm,0.000676,0.5305,0.7726
+memory_mb,cold,1.762398,127.6723,0.9055
+memory_mb,warm,0.191261,121.7371,0.6219
+cpu_s,cold,0.009776,0.9587,0.9202
+cpu_s,warm,0.001057,0.7292,0.7734
