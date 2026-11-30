@@ -425,12 +425,13 @@ def _render_complexity_scatter(
 
     notable_indices = sorted(
         set(np.argsort(y_c)[-4:].tolist() + np.where(multi_mask)[0].tolist()),
-        key=lambda i: img_size_mb[i],
+        key=lambda i: y_c[i],
     )
+    dy_steps = [-0.08, 0.02, 0.08, -0.06]
     for rank, idx in enumerate(notable_indices):
         place_left = img_size_mb[idx] > xmax * 0.55
         dx = -xmax * 0.04 if place_left else xmax * 0.04
-        dy = (ymax * 0.07) if (rank % 2 == 0) else (-ymax * 0.08)
+        dy = ymax * dy_steps[rank % len(dy_steps)]
         ha = "right" if place_left else "left"
         ax.annotate(
             f"{labels[idx]} ({layers[idx]}L)",
@@ -682,7 +683,7 @@ def plot_integrated_framework():
     draw_box(1.2, 11.4, 97.6, 4.4, facecolor=found_color, edgecolor=found_color, lw=1.0, rounding=0.8, zorder=2)
     ax.text(
         50.0, 13.6,
-        "Cross-Cutting Foundation: Trust Boundaries & Least Privilege (Section 6.4)",
+        "Cross-Cutting Foundation: Trust Boundaries & Least Privilege (Section 6.3)",
         ha="center", va="center", fontsize=8.8, fontweight="bold", color="white", zorder=3,
     )
 
